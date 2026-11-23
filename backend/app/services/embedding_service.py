@@ -111,6 +111,9 @@ def build_profile_text(profile: ProfileBase) -> str:
         f"Executive Bio: {profile.bio}",
     ]
 
+    if getattr(profile, "specialized_role", None):
+        lines.append(f"Specialized Focus: {profile.specialized_role}")
+
     if getattr(profile, "agency", None):
         agency_info = f"Agency Affiliation: {profile.agency}"
         if getattr(profile, "job_success_score", None):
