@@ -97,12 +97,41 @@ class ProfileResponse(ProfileBase):
 
 
 # ── Aliases for backward compatibility with matcher.py ───────────────────────
+class PortfolioProjectCreate(BaseModel):
+    """Schema for creating a granular portfolio project/case-study with measurable metrics."""
+    profile_id: str = Field(..., description="UUID of the parent freelancer profile")
+    title: str = Field(..., min_length=2, max_length=200, description="Project title")
+    client_industry: Optional[str] = Field(default="", description="Industry or client domain")
+    problem_statement: str = Field(..., min_length=5, description="Client challenge / problem solved")
+    solution_delivered: str = Field(..., min_length=5, description="Technical solution built")
+    tech_stack: List[str] = Field(default_factory=list, description="Technologies used")
+    measurable_outcome: str = Field(..., min_length=3, description="Measurable outcome or metric (e.g. Saved 20 hrs/week)")
+    live_url: Optional[str] = Field(default="", description="Live demo, GitHub, or case-study link")
+
+
+class PortfolioProjectResponse(PortfolioProjectCreate):
+    """Schema for returning a portfolio project."""
+    id: str = Field(..., description="Unique portfolio project UUID")
+    created_at: Optional[datetime] = None
+    similarity: Optional[float] = None
+
+
+class PortfolioMatchRequest(BaseModel):
+    """Request payload to find best-matching portfolio projects for an Upwork job."""
+    job_title: str = Field(..., min_length=3)
+    job_description: str = Field(..., min_length=10)
+    profile_id: Optional[str] = Field(default=None, description="Optional target profile filter")
+    match_count: int = Field(default=3, ge=1, le=10)
+
+
 class ProfileMatchResult(BaseModel):
     """Ranked candidate with similarity score and match explanation."""
     profile: "ProfileResponse"
     similarity_percentage: float = Field(..., description="Cosine similarity as percentage")
     matched_skills: List[str] = Field(default_factory=list)
     match_reasons: List[str] = Field(default_factory=list)
+    portfolio_similarity: Optional[float] = Field(default=None, description="Best matching portfolio project similarity %")
+    top_project: Optional[Dict[str, Any]] = Field(default=None, description="Highest matching project proof")
 
 
 class MatchResponse(BaseModel):
@@ -174,6 +203,7 @@ class ProposalGenerateResponse(BaseModel):
     solution_summary: Optional[str] = Field(default=None, description="Brief summary of proposed solution")
     call_to_action: Optional[str] = Field(default=None, description="Closing call to action")
     screening_answers: List[ScreeningAnswer] = Field(default_factory=list, description="Answers to client questions")
+    cited_projects: List[Dict[str, Any]] = Field(default_factory=list, description="Top matching portfolio projects cited in proposal")
     model_used: Optional[str] = Field(default=None, description="Identifier of the copywriting model used")
 
 

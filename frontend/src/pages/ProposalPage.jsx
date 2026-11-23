@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   FileText, Copy, Check, Sparkles, RefreshCw, Loader2,
-  ArrowLeft, MessageSquareQuote, CheckCircle2, ChevronDown
+  ArrowLeft, MessageSquareQuote, CheckCircle2, ChevronDown,
+  Award, TrendingUp, ExternalLink, Briefcase
 } from 'lucide-react'
 import { getProfiles, generateProposal } from '../services/api'
 import toast from 'react-hot-toast'
@@ -260,6 +261,91 @@ export default function ProposalPage() {
               <p className="text-sm text-slate-800 font-medium italic leading-relaxed pt-1">
                 "{proposalData.hook}"
               </p>
+            </div>
+          )}
+
+          {/* Verified Case Study Proof Injected Card */}
+          {((proposalData?.cited_projects && proposalData.cited_projects.length > 0) || location.state?.topProject) && (
+            <div className="bg-gradient-to-br from-emerald-50/70 via-white to-slate-50 border border-emerald-200/90 rounded-2xl p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                    <Award className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-bold text-emerald-950 uppercase tracking-wide">
+                      Verified Case-Study Proof Injected
+                    </h3>
+                    <p className="text-[11px] text-emerald-800/80">
+                      Top matching project from freelancer portfolio automatically embedded in proposal & screening answers.
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100/70 border border-emerald-300 px-2.5 py-0.5 rounded-full">
+                  Vector Match Verified
+                </span>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                {((proposalData?.cited_projects && proposalData.cited_projects.length > 0)
+                  ? proposalData.cited_projects
+                  : (location.state?.topProject ? [location.state.topProject] : [])
+                ).map((proj, idx) => (
+                  <div key={proj.id || idx} className="bg-white border border-emerald-100 rounded-xl p-4 shadow-sm space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900 text-sm">{proj.title}</span>
+                          {proj.client_industry && (
+                            <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                              {proj.client_industry}
+                            </span>
+                          )}
+                        </div>
+                        {proj.problem_statement && (
+                          <p className="text-xs text-slate-600 mt-1 line-clamp-2">
+                            <strong className="text-slate-700">Problem:</strong> {proj.problem_statement}
+                          </p>
+                        )}
+                        {proj.solution_delivered && (
+                          <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">
+                            <strong className="text-slate-700">Solution:</strong> {proj.solution_delivered}
+                          </p>
+                        )}
+                      </div>
+
+                      {proj.live_url && (
+                        <a
+                          href={proj.live_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs text-emerald-600 hover:text-emerald-800 flex items-center gap-1 font-semibold shrink-0"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>View</span>
+                        </a>
+                      )}
+                    </div>
+
+                    {proj.measurable_outcome && (
+                      <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200/80 rounded-lg px-3 py-1.5 text-xs text-emerald-800 font-medium">
+                        <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span><strong>Outcome:</strong> {proj.measurable_outcome}</span>
+                      </div>
+                    )}
+
+                    {proj.tech_stack && proj.tech_stack.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {proj.tech_stack.map((tech) => (
+                          <span key={tech} className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-medium rounded">
+                            {tech}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

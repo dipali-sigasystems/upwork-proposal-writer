@@ -7,8 +7,11 @@ env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
 class Settings:
-    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
-    SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "")
+    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    # If the user included /rest/v1 in the URL, strip it to avoid double pathing
+    if SUPABASE_URL.endswith("/rest/v1"):
+        SUPABASE_URL = SUPABASE_URL[:-8].rstrip("/")
+    SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "").strip()
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
     HF_TOKEN: str = os.getenv("HF_TOKEN", "")
     EMBEDDING_MODEL_NAME: str = os.getenv("EMBEDDING_MODEL_NAME", "sentence-transformers/all-MiniLM-L6-v2")

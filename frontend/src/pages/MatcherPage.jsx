@@ -75,10 +75,11 @@ export default function MatcherPage() {
     }
   }
 
-  const handleProceedToProposal = (profile) => {
+  const handleProceedToProposal = (profile, topProject) => {
     navigate('/proposal', {
       state: {
         selectedProfile: profile,
+        topProject: topProject,
         job: {
           title: jobTitle,
           description: jobDescription,
@@ -248,6 +249,19 @@ export default function MatcherPage() {
                         )}
                       </div>
 
+                      {/* Top Matching Case Study Proof */}
+                      {match.top_project && (
+                        <div className="bg-orange-50/80 border border-orange-200/90 rounded-xl p-3 text-xs space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-orange-950">
+                            <span className="w-2 h-2 rounded-full bg-orange-500" />
+                            <span>Verified Case Study: {match.top_project.title}</span>
+                          </div>
+                          <p className="text-slate-600 pl-3.5 leading-relaxed">
+                            <span className="font-semibold text-slate-800">Result:</span> {match.top_project.measurable_outcome}
+                          </p>
+                        </div>
+                      )}
+
                       {/* Matching Skills */}
                       {match.matched_skills && match.matched_skills.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
@@ -262,17 +276,22 @@ export default function MatcherPage() {
 
                     {/* Right action block */}
                     <div className="flex items-center md:flex-col md:items-end justify-between md:justify-center gap-3 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100 shrink-0">
-                      <div className="text-left md:text-right">
-                        <div className="text-2xl font-extrabold text-orange-600">
+                      <div className="text-left md:text-right space-y-1">
+                        <div className="text-2xl font-extrabold text-orange-600 leading-none">
                           {score}%
                         </div>
-                        <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                          Match Score
+                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          Profile Match
                         </div>
+                        {match.portfolio_similarity && (
+                          <div className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-green-100 text-green-800">
+                            {Math.round(match.portfolio_similarity)}% Project Fit
+                          </div>
+                        )}
                       </div>
 
                       <button
-                        onClick={() => handleProceedToProposal(p)}
+                        onClick={() => handleProceedToProposal(p, match.top_project)}
                         className="btn-primary py-2 px-4 text-xs font-bold"
                       >
                         <span>Write Proposal</span>

@@ -51,33 +51,44 @@ def _generate_hook(tone: str, job_title: str, skills_str: str) -> str:
 
 def generate_heuristic_proposal(
     request: ProposalGenerateRequest,
-    profile: ProfileBase
+    profile: ProfileBase,
+    matched_projects: Optional[List[Dict[str, Any]]] = None
 ) -> ProposalGenerateResponse:
     """
     Creates a friendly, human, and high-converting Upwork proposal using
-    verified profile skills, portfolio items, and the client's job requirements.
+    verified profile skills, granular portfolio case studies, and the client's job requirements.
 
     Args:
         request (ProposalGenerateRequest): Target job details and tone instructions.
         profile (ProfileBase): The matched candidate profile.
+        matched_projects (Optional[List[Dict[str, Any]]]): Top matching portfolio case studies.
 
     Returns:
         ProposalGenerateResponse: Complete proposal object and screening answers.
     """
+    matched_projects = matched_projects or []
     skills_sample = ", ".join(profile.skills[:4]) if profile.skills else "modern software development"
     tone = request.tone or "confident"
 
     # 1. Warm, conversational hook
     hook = _generate_hook(tone, request.job_title, skills_sample)
 
-    # 2. Authentic portfolio & credibility proof
+    # 2. Authentic portfolio & credibility proof with measurable metrics
     portfolio_highlight = ""
     top_project_title = ""
-    if profile.portfolio_items and len(profile.portfolio_items) > 0:
+    top_project_metric = ""
+    if matched_projects and len(matched_projects) > 0:
+        top_p = matched_projects[0]
+        top_project_title = top_p.get("title", "a similar project")
+        top_project_metric = top_p.get("measurable_outcome", "")
+        p_desc = top_p.get("solution_delivered", top_p.get("problem_statement", ""))
+        metric_str = f" Result achieved: {top_project_metric}." if top_project_metric else ""
+        portfolio_highlight = f"\n\nFor example, on a recent project ('{top_project_title}'), I solved a very similar challenge: {p_desc}.{metric_str}"
+    elif profile.portfolio_items and len(profile.portfolio_items) > 0:
         top_project = profile.portfolio_items[0]
         top_project_title = top_project.get("title", "a similar project")
         p_desc = top_project.get("description", "")
-        portfolio_highlight = f"For example, on a recent project ({top_project_title}), I solved a very similar challenge: {p_desc}"
+        portfolio_highlight = f"\n\nFor example, on a recent project ('{top_project_title}'), I tackled a similar scope: {p_desc}"
 
     # Social proof & agency credibility
     credibility_tag = ""
@@ -94,24 +105,24 @@ def generate_heuristic_proposal(
         c_quote = first_t.get("quote", "").strip()
         if c_quote:
             short_q = (c_quote[:130] + "...") if len(c_quote) > 130 else c_quote
-            testimonial_callout = f'\nWhat past clients say: "{short_q}" — {c_name}'
+            testimonial_callout = f'\n\nClient feedback on similar delivery: "{short_q}" — {c_name}'
 
     # 3. Assemble human, clean body sections
     body_paragraphs = [
         hook,
-        f"\nAs an AI & Automation Engineer{credibility_tag}, I specialize in {skills_sample}. {portfolio_highlight}{testimonial_callout}",
+        f"As an experienced specialist{credibility_tag}, I focus on {skills_sample}.{portfolio_highlight}{testimonial_callout}",
         (
             "\nHere is how I would help you tackle this:\n"
-            "1. Clarify & Align: Review your goals and requirements so we're 100% aligned on scope and milestones.\n"
-            "2. Build & Iterate: Develop clean, well-tested solutions with regular updates so you're always in the loop.\n"
-            "3. Polish & Launch: Thorough testing, smooth handoff, and support to ensure everything runs flawlessly."
+            "1. Clarify & Align: Review your exact requirements so we're 100% aligned on scope and milestones.\n"
+            "2. Build & Iterate: Develop clean, well-tested workflows and integrations with regular updates.\n"
+            "3. Polish & Launch: Thorough end-to-end testing, clear documentation, and a smooth handoff."
         ),
         f"Would you be open to a quick 10-minute chat this week to discuss the details? Happy to answer any questions!\n\nBest regards,\n{profile.name}"
     ]
 
-    proposal_text = "\n".join(body_paragraphs)
+    proposal_text = "\n\n".join([p for p in body_paragraphs if p.strip()])
 
-    # 4. Natural answers to screening questions
+    # 4. Natural answers to screening questions with case study proof
     screening_answers = []
     if request.screening_questions:
         for q in request.screening_questions:
@@ -119,16 +130,18 @@ def generate_heuristic_proposal(
             if not q_clean:
                 continue
             q_lower = q_clean.lower()
-            if any(w in q_lower for w in ["link", "portfolio", "sample", "github", "url"]):
+            if any(w in q_lower for w in ["link", "portfolio", "sample", "github", "url", "proof", "example"]):
+                proof_citation = f" Recent work includes '{top_project_title}'" if top_project_title else ""
+                metric_citation = f" where we achieved: {top_project_metric}." if top_project_metric else "."
                 ans = (
-                    f"Yes! I have extensive hands-on experience in this domain. Recent work includes "
-                    f"'{top_project_title or 'similar client implementations'}' utilizing {skills_sample}. "
-                    f"I'd be glad to share relevant code samples and walk you through live demos during our call."
+                    f"Yes! I have extensive hands-on experience in this domain.{proof_citation}{metric_citation} "
+                    f"I would be glad to walk you through live demos and architecture details during a brief call."
                 )
             elif any(w in q_lower for w in ["experience", "previously", "built", "worked with", "have you"]):
+                metric_citation = f" (e.g. achieving {top_project_metric})" if top_project_metric else ""
                 ans = (
-                    f"Yes, absolutely. As a {profile.title}, I regularly build production-ready solutions with {skills_sample}. "
-                    f"I have tackled similar technical requirements before and can bring that proven experience directly to your project."
+                    f"Yes, absolutely. As a {profile.title}, I regularly build production-ready solutions with {skills_sample}{metric_citation}. "
+                    f"I have tackled similar technical challenges and can bring that proven experience directly to your project."
                 )
             else:
                 ans = (
@@ -143,6 +156,7 @@ def generate_heuristic_proposal(
         solution_summary="Tailored strategy and execution plan based on candidate's proven experience.",
         call_to_action="Would you be open to a quick 10-minute chat this week to discuss the details?",
         screening_answers=screening_answers,
+        cited_projects=matched_projects,
         model_used="Smart AI Proposal Assistant"
     )
 
@@ -153,24 +167,44 @@ def generate_upwork_proposal(
 ) -> ProposalGenerateResponse:
     """
     Generates a natural Upwork proposal using the Hugging Face Free Inference API,
-    falling back to the friendly heuristic engine if unconfigured or unavailable.
-
-    Args:
-        request (ProposalGenerateRequest): Target job and tone parameters.
-        profile (ProfileBase): The matched candidate profile.
-
-    Returns:
-        ProposalGenerateResponse: Generated proposal and structured metadata.
+    with matching case study proof injected, falling back to the friendly heuristic engine.
     """
+    # 1. Retrieve top matching portfolio case studies with verified metrics
+    matched_projects = []
+    try:
+        from app.services import supabase_service, embedding_service
+        job_text = embedding_service.build_job_text(request.job_title, request.job_description)
+        query_vector = embedding_service.generate_embedding(job_text)
+        matched_projects = supabase_service.search_matching_portfolio(
+            query_embedding=query_vector,
+            target_profile_id=request.profile_id,
+            match_count=2
+        )
+    except Exception as e:
+        logger.warning(f"Failed to query matching portfolio for proposal: {e}")
+
     if not settings.HF_TOKEN:
         logger.info("HF_TOKEN not set; utilizing heuristic proposal engine.")
-        return generate_heuristic_proposal(request, profile)
+        return generate_heuristic_proposal(request, profile, matched_projects)
 
     try:
         from huggingface_hub import InferenceClient
         client = InferenceClient(token=settings.HF_TOKEN)
 
         agency_str = f"{profile.agency} ({profile.job_success_score})" if getattr(profile, "agency", None) else ""
+        
+        # Format case study proof into prompt context
+        case_study_context = ""
+        if matched_projects:
+            case_study_context = "PROVEN CASE STUDIES TO CITE:\n"
+            for p in matched_projects:
+                case_study_context += (
+                    f"- Project: '{p.get('title')}'\n"
+                    f"  Problem: {p.get('problem_statement')}\n"
+                    f"  Solution: {p.get('solution_delivered')}\n"
+                    f"  Measurable Outcome: {p.get('measurable_outcome')}\n"
+                )
+
         profile_context = (
             f"Freelancer Name: {profile.name}\n"
             f"Headline: {profile.title}\n"
@@ -179,9 +213,7 @@ def generate_upwork_proposal(
             f"Agency & JSS: {agency_str}\n"
             f"Skills: {', '.join(profile.skills)}\n"
             f"Bio: {profile.bio}\n"
-            f"Certifications: {json.dumps(getattr(profile, 'certifications', []))}\n"
-            f"Client Endorsements / Testimonials: {json.dumps(getattr(profile, 'testimonials', []))}\n"
-            f"Portfolio: {json.dumps(profile.portfolio_items)}\n"
+            f"{case_study_context}\n"
         )
 
         job_context = (
@@ -196,12 +228,14 @@ def generate_upwork_proposal(
 
         user_prompt = (
             f"{profile_context}\n\n{job_context}\n\n"
-            "Write a winning Upwork proposal in a natural, friendly, human tone. Output strictly in JSON format:\n"
+            "Write a winning Upwork proposal in a natural, friendly, human tone. "
+            "Cite the specific project metrics from the case studies above if relevant. "
+            "Output strictly in JSON format:\n"
             "{\n"
             '  "hook": "Opening 1-2 punchy lines",\n'
             '  "proposal": "Complete proposal text",\n'
             '  "screening_answers": [\n'
-            '    {"question": "question text", "answer": "friendly, direct answer based on background"}\n'
+            '    {"question": "question text", "answer": "friendly, direct answer based on background and project metrics"}\n'
             "  ]\n"
             "}"
         )
@@ -239,6 +273,7 @@ def generate_upwork_proposal(
                     solution_summary="AI-synthesized custom solution proposal",
                     call_to_action="Friendly discovery call pitch included in proposal.",
                     screening_answers=answers,
+                    cited_projects=matched_projects,
                     model_used=settings.HF_GENERATION_MODEL
                 )
             except Exception as parse_err:
@@ -249,9 +284,10 @@ def generate_upwork_proposal(
             proposal=raw_output,
             hook=raw_output.split("\n")[0] if raw_output else "",
             screening_answers=[],
+            cited_projects=matched_projects,
             model_used=settings.HF_GENERATION_MODEL
         )
 
     except Exception as e:
         logger.error(f"Hugging Face proposal inference error: {e}. Falling back to heuristic engine.")
-        return generate_heuristic_proposal(request, profile)
+        return generate_heuristic_proposal(request, profile, matched_projects)
