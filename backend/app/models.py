@@ -191,6 +191,10 @@ class ProposalGenerateRequest(BaseModel):
     job_title: str = Field(..., min_length=3, max_length=200, description="Job title")
     job_description: str = Field(..., min_length=10, description="Full job requirements")
     screening_questions: List[str] = Field(default_factory=list, description="Questions asked by client")
+    proposal_format: Optional[str] = Field(
+        default="problem_solution",
+        description="Format: concise, problem_solution, proof_first, question_led, formal, agency"
+    )
     tone: Optional[str] = Field(default="confident", description="Tone: confident, consultative, concise, technical, casual")
 
 
@@ -202,6 +206,7 @@ class ScreeningAnswer(BaseModel):
 
 class ProposalGenerateResponse(BaseModel):
     """Response containing the synthesized proposal and metadata."""
+    proposal_format: Optional[str] = Field(default="problem_solution", description="The proposal format used")
     proposal: str = Field(..., description="Complete tailored cover letter text")
     hook: str = Field(..., description="Opening 1-2 lines optimized for Upwork inbox preview")
     solution_summary: Optional[str] = Field(default=None, description="Brief summary of proposed solution")
