@@ -106,11 +106,39 @@ def match_job_requirements(job_input: JobRequirementInput) -> MatchResponse:
                 updated_at=match.get("updated_at")
             )
 
+            # Query top matching portfolio project for this profile
+            profile_id = str(match.get("id"))
+            top_project = None
+            portfolio_sim_pct = None
+            try:
+                matched_projects = supabase_service.search_matching_portfolio(
+                    query_embedding=query_vector,
+                    target_profile_id=profile_id,
+                    match_count=1
+                )
+                if matched_projects:
+                    top_p = matched_projects[0]
+                    p_sim = float(top_p.get("similarity", 0.0))
+                    portfolio_sim_pct = max(0.0, min(100.0, round(p_sim * 100.0, 1)))
+                    top_project = {
+                        "id": str(top_p.get("id")),
+                        "title": top_p.get("title"),
+                        "measurable_outcome": top_p.get("measurable_outcome"),
+                        "problem_statement": top_p.get("problem_statement"),
+                        "tech_stack": top_p.get("tech_stack", [])
+                    }
+                    if top_p.get("measurable_outcome"):
+                        reasons.append(f"Case Study Proof: {top_p.get('title')} ({top_p.get('measurable_outcome')})")
+            except Exception as e:
+                logger.warning(f"Could not retrieve portfolio match for profile {profile_id}: {e}")
+
             match_results.append(ProfileMatchResult(
                 profile=profile_obj,
                 similarity_percentage=sim_pct,
                 matched_skills=matched_skills,
-                match_reasons=reasons
+                match_reasons=reasons,
+                portfolio_similarity=portfolio_sim_pct,
+                top_project=top_project
             ))
 
         return MatchResponse(

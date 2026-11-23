@@ -14,7 +14,7 @@ import logging
 from app.config import settings
 from app.database import is_supabase_configured, get_supabase
 from app.services import supabase_service
-from app.routers import profiles, matcher, proposal
+from app.routers import profiles, matcher, proposal, portfolio
 from app.models import SystemHealthResponse
 
 # Configure root logging
@@ -66,6 +66,7 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
 app.include_router(profiles.router)
 app.include_router(matcher.router)
 app.include_router(proposal.router)
+app.include_router(portfolio.router)
 
 
 @app.get(
