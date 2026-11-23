@@ -316,6 +316,7 @@ def search_matching_profiles(
     Returns:
         List[Dict[str, Any]]: Sorted candidate dictionaries with 'similarity' key.
     """
+    global _supabase_connected
     supabase = get_supabase()
     if supabase is not None:
         try:
@@ -325,6 +326,7 @@ def search_matching_profiles(
                 "match_count": match_count
             }).execute()
             if rpc_res.data:
+                _supabase_connected = True
                 return rpc_res.data
         except Exception as rpc_err:
             logger.info(f"Supabase RPC match_profiles not available ({rpc_err}); calculating client-side.")
@@ -332,6 +334,7 @@ def search_matching_profiles(
                 # Query profiles and compute similarity client-side
                 res = supabase.table("profiles").select("*").execute()
                 if res.data:
+                    _supabase_connected = True
                     scored = []
                     for row in res.data:
                         emb = _parse_vector(row.get("embedding"))
@@ -341,6 +344,7 @@ def search_matching_profiles(
                     scored.sort(key=lambda x: x["similarity"], reverse=True)
                     return scored[:match_count]
             except Exception as query_err:
+                _supabase_connected = False
                 logger.error(f"Supabase client-side search failed: {query_err}")
 
     # Local file-backed vector search fallback — reload so all workers see fresh data
