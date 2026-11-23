@@ -36,6 +36,8 @@ class ProfileBase(BaseModel):
     total_jobs: Optional[int] = Field(default=0, description="Total completed Upwork jobs")
     total_hours: Optional[str] = Field(default="", description="Total hours worked on Upwork")
     availability: Optional[str] = Field(default="", description="Availability (e.g. More than 30 hrs/week)")
+    availability_status: Optional[str] = Field(default="available", description="Status: available, busy, unavailable")
+    specialized_role: Optional[str] = Field(default="", description="Specialized role category e.g. AI Automation, Full Stack Web, Cloud & DevOps")
     response_time: Optional[str] = Field(default="", description="Average response time (e.g. 0-4 hours)")
     languages: List[str] = Field(default_factory=list, description="Languages spoken and proficiency")
     working_style: List[str] = Field(default_factory=list, description="Working style tags (e.g. Clear Communicator)")
@@ -76,6 +78,8 @@ class ProfileUpdate(BaseModel):
     total_jobs: Optional[int] = None
     total_hours: Optional[str] = None
     availability: Optional[str] = None
+    availability_status: Optional[str] = None
+    specialized_role: Optional[str] = None
     response_time: Optional[str] = None
     languages: Optional[List[str]] = None
     working_style: Optional[List[str]] = None

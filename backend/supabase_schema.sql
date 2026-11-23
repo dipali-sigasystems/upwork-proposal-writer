@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS profiles (
     total_jobs INTEGER DEFAULT 0,
     total_hours TEXT DEFAULT '',
     availability TEXT DEFAULT '',
+    availability_status TEXT DEFAULT 'available',
+    specialized_role TEXT DEFAULT '',
     response_time TEXT DEFAULT '',
     languages TEXT[] DEFAULT '{}',
     working_style TEXT[] DEFAULT '{}',
