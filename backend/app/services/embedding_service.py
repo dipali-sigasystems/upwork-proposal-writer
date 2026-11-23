@@ -171,6 +171,29 @@ def build_job_text(job_title: str, job_description: str, required_skills: Option
     return "\n".join(sections)
 
 
+def build_project_text(
+    title: str,
+    problem_statement: str,
+    solution_delivered: str,
+    measurable_outcome: str,
+    tech_stack: Optional[List[str]] = None,
+    client_industry: Optional[str] = None
+) -> str:
+    """
+    Builds rich semantic text representation of an individual case study/portfolio project.
+    """
+    sections = [
+        f"Project Title: {title}",
+        f"Client Industry: {client_industry or 'General'}",
+        f"Problem Solved: {problem_statement}",
+        f"Solution Built: {solution_delivered}",
+        f"Measurable Outcome: {measurable_outcome}",
+    ]
+    if tech_stack:
+        sections.append(f"Technologies: {', '.join(tech_stack)}")
+    return "\n".join(sections)
+
+
 def calculate_cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
     """
     Computes cosine similarity between two vector lists.

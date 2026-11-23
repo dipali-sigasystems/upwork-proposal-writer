@@ -25,5 +25,11 @@ export const matchProfiles = (data) => api.post('/match', data)
 // ── Proposal ──────────────────────────────────────────────────────────────────
 export const generateProposal = (data) => api.post('/proposal/generate', data)
 
+// ── Portfolio & Case Studies ──────────────────────────────────────────────────
+export const getPortfolioProjects = (profileId) => api.get(`/portfolio/${profileId}`)
+export const createPortfolioProject = (data) => api.post('/portfolio', data)
+export const deletePortfolioProject = (id) => api.delete(`/portfolio/${id}`)
+export const matchPortfolioProjects = (data) => api.post('/portfolio/match', data)
+
 export default api
 

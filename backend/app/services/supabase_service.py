@@ -316,6 +316,7 @@ def search_matching_profiles(
     Returns:
         List[Dict[str, Any]]: Sorted candidate dictionaries with 'similarity' key.
     """
+    global _supabase_connected
     supabase = get_supabase()
     if supabase is not None:
         try:
@@ -325,6 +326,7 @@ def search_matching_profiles(
                 "match_count": match_count
             }).execute()
             if rpc_res.data:
+                _supabase_connected = True
                 return rpc_res.data
         except Exception as rpc_err:
             logger.info(f"Supabase RPC match_profiles not available ({rpc_err}); calculating client-side.")
@@ -332,6 +334,7 @@ def search_matching_profiles(
                 # Query profiles and compute similarity client-side
                 res = supabase.table("profiles").select("*").execute()
                 if res.data:
+                    _supabase_connected = True
                     scored = []
                     for row in res.data:
                         emb = _parse_vector(row.get("embedding"))
@@ -341,6 +344,7 @@ def search_matching_profiles(
                     scored.sort(key=lambda x: x["similarity"], reverse=True)
                     return scored[:match_count]
             except Exception as query_err:
+                _supabase_connected = False
                 logger.error(f"Supabase client-side search failed: {query_err}")
 
     # Local file-backed vector search fallback — reload so all workers see fresh data
@@ -354,3 +358,122 @@ def search_matching_profiles(
 
     scored.sort(key=lambda x: x["similarity"], reverse=True)
     return scored[:match_count]
+
+
+# ── Granular Portfolio Projects & Case-Studies ───────────────────────────────
+
+def create_portfolio_project(project_data: Dict[str, Any], embedding: List[float]) -> Dict[str, Any]:
+    """
+    Creates a new portfolio project record with 384d vector embedding in Supabase.
+    """
+    global _supabase_connected
+    project_id = str(uuid.uuid4())
+    now_iso = datetime.utcnow().isoformat()
+    record = {
+        "id": project_id,
+        "profile_id": project_data["profile_id"],
+        "title": project_data["title"],
+        "client_industry": project_data.get("client_industry", ""),
+        "problem_statement": project_data["problem_statement"],
+        "solution_delivered": project_data["solution_delivered"],
+        "tech_stack": project_data.get("tech_stack", []),
+        "measurable_outcome": project_data["measurable_outcome"],
+        "live_url": project_data.get("live_url", ""),
+        "embedding": embedding,
+        "created_at": now_iso,
+        "updated_at": now_iso
+    }
+
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            res = supabase.table("portfolio_projects").insert(record).execute()
+            if res.data:
+                _supabase_connected = True
+                return {k: v for k, v in res.data[0].items() if k != "embedding"}
+        except Exception as e:
+            logger.warning(f"Supabase portfolio insert failed: {e}")
+
+    return {k: v for k, v in record.items() if k != "embedding"}
+
+
+def list_portfolio_projects(profile_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """
+    Lists all portfolio case studies, optionally filtered by freelancer profile_id.
+    """
+    global _supabase_connected
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            query = supabase.table("portfolio_projects").select("*").order("created_at", desc=True)
+            if profile_id:
+                query = query.eq("profile_id", profile_id)
+            res = query.execute()
+            if res.data is not None:
+                _supabase_connected = True
+                return [{k: v for k, v in row.items() if k != "embedding"} for row in res.data]
+        except Exception as e:
+            logger.warning(f"Supabase list portfolio projects failed: {e}")
+
+    return []
+
+
+def delete_portfolio_project(project_id: str) -> bool:
+    """
+    Deletes a portfolio project by ID from Supabase.
+    """
+    global _supabase_connected
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            res = supabase.table("portfolio_projects").delete().eq("id", project_id).execute()
+            _supabase_connected = True
+            return True
+        except Exception as e:
+            logger.error(f"Failed to delete portfolio project {project_id}: {e}")
+            return False
+    return False
+
+
+def search_matching_portfolio(
+    query_embedding: List[float],
+    target_profile_id: Optional[str] = None,
+    match_count: int = 3
+) -> List[Dict[str, Any]]:
+    """
+    Performs vector similarity search on portfolio case studies using Supabase pgvector.
+    Returns the top case studies closest to the job requirements.
+    """
+    global _supabase_connected
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            rpc_res = supabase.rpc("match_portfolio_projects", {
+                "query_embedding": query_embedding,
+                "target_profile_id": target_profile_id,
+                "match_count": match_count
+            }).execute()
+            if rpc_res.data:
+                _supabase_connected = True
+                return rpc_res.data
+        except Exception as rpc_err:
+            logger.info(f"Supabase RPC match_portfolio_projects failed ({rpc_err}); calculating client-side.")
+            try:
+                query = supabase.table("portfolio_projects").select("*")
+                if target_profile_id:
+                    query = query.eq("profile_id", target_profile_id)
+                res = query.execute()
+                if res.data:
+                    _supabase_connected = True
+                    scored = []
+                    for row in res.data:
+                        emb = _parse_vector(row.get("embedding"))
+                        if emb:
+                            sim = calculate_cosine_similarity(query_embedding, emb)
+                            scored.append({**row, "similarity": sim})
+                    scored.sort(key=lambda x: x["similarity"], reverse=True)
+                    return [{k: v for k, v in item.items() if k != "embedding"} for item in scored[:match_count]]
+            except Exception as e:
+                logger.error(f"Client-side portfolio matching failed: {e}")
+
+    return []
