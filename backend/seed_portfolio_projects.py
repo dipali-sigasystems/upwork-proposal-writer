@@ -123,3 +123,4 @@ for proj in sample_projects:
     print(f"  ✓ Seeded case study for {fname}: '{title}' ({proj['measurable_outcome']})")
 
 print("Seeding complete!")
+
