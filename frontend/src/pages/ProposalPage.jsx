@@ -3,16 +3,61 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import {
   FileText, Copy, Check, Sparkles, RefreshCw, Loader2,
   ArrowLeft, MessageSquareQuote, CheckCircle2, ChevronDown,
-  Award, TrendingUp, ExternalLink, Briefcase
+  Award, TrendingUp, ExternalLink, Briefcase, Zap, HelpCircle,
+  Shield, Building2, Target
 } from 'lucide-react'
 import { getProfiles, generateProposal } from '../services/api'
 import toast from 'react-hot-toast'
 
-const STYLES = [
-  { id: 'confident', label: 'Confident & Direct', desc: 'Highlights past success and solutions' },
-  { id: 'consultative', label: 'Consultative & Helpful', desc: 'Asks smart questions and outlines a plan' },
-  { id: 'concise', label: 'Short & Punchy', desc: 'Quick to the point, ideal for busy clients' },
-  { id: 'technical', label: 'Deep Technical', desc: 'Focuses on architecture, tools, and code' },
+const PROPOSAL_FORMATS = [
+  {
+    id: 'problem_solution',
+    label: 'Problem-Solution',
+    icon: '🎯',
+    tag: 'Recommended',
+    tagClass: 'bg-orange-100 text-orange-700',
+    desc: 'Diagnoses client bottleneck, details technical solution, and gives a 3-step execution plan.'
+  },
+  {
+    id: 'concise',
+    label: 'Concise & Punchy',
+    icon: '⚡',
+    tag: '< 100 Words',
+    tagClass: 'bg-emerald-100 text-emerald-700',
+    desc: 'Ultra-direct value proposition for busy clients. Skips greetings and lengthy steps.'
+  },
+  {
+    id: 'proof_first',
+    label: 'Proof-First',
+    icon: '🏆',
+    tag: 'Metrics Lead',
+    tagClass: 'bg-blue-100 text-blue-700',
+    desc: 'Opens directly with measurable case study numbers and verified past client outcomes.'
+  },
+  {
+    id: 'question_led',
+    label: 'Question-Led',
+    icon: '❓',
+    tag: 'High Reply Rate',
+    tagClass: 'bg-purple-100 text-purple-700',
+    desc: 'Opens with 2 sharp diagnostic technical questions about their workflow to provoke a fast reply.'
+  },
+  {
+    id: 'formal',
+    label: 'Formal / Enterprise',
+    icon: '🏢',
+    tag: 'Corporate & $5k+',
+    tagClass: 'bg-slate-100 text-slate-700',
+    desc: 'Structured enterprise governance: covers security, test coverage, and staged milestones.'
+  },
+  {
+    id: 'agency',
+    label: 'Agency Pitch',
+    icon: '🤝',
+    tag: 'SiGa Guarantee',
+    tagClass: 'bg-amber-100 text-amber-800',
+    desc: 'Pitch as lead engineer backed by full agency engineering bench & zero-downtime guarantee.'
+  },
 ]
 
 export default function ProposalPage() {
@@ -24,7 +69,7 @@ export default function ProposalPage() {
   const [jobTitle, setJobTitle] = useState('')
   const [jobDescription, setJobDescription] = useState('')
   const [clientQuestions, setClientQuestions] = useState('')
-  const [style, setStyle] = useState('confident')
+  const [proposalFormat, setProposalFormat] = useState('problem_solution')
 
   const [generating, setGenerating] = useState(false)
   const [proposalData, setProposalData] = useState(null)
@@ -54,13 +99,13 @@ export default function ProposalPage() {
   // Automatically trigger proposal generation if state came from Match page
   useEffect(() => {
     if (location.state?.selectedProfile?.id && location.state?.job?.description) {
-      handleGenerate(location.state.selectedProfile.id, 'confident')
+      handleGenerate(location.state.selectedProfile.id, 'problem_solution')
     }
   }, [location.state])
 
-  const handleGenerate = async (targetProfileId, targetStyle) => {
+  const handleGenerate = async (targetProfileId, targetFormat) => {
     const profId = targetProfileId || selectedProfileId
-    const sty = targetStyle || style
+    const fmt = targetFormat || proposalFormat
 
     if (!profId) {
       toast.error('Please choose a freelancer')
@@ -85,16 +130,24 @@ export default function ProposalPage() {
         job_title: jobTitle,
         job_description: jobDescription,
         screening_questions: questionsList,
-        tone: sty,
+        proposal_format: fmt,
+        tone: 'confident',
       })
 
       setProposalData(data)
       setProposalText(data.proposal || '')
-      toast.success('Proposal ready! You can review or edit below.')
+      toast.success(`Proposal generated in ${fmt.replace('_', ' ')} format!`)
     } catch (err) {
       toast.error('Could not generate proposal. Please try again.')
     } finally {
       setGenerating(false)
+    }
+  }
+
+  const handleFormatChange = (newFormatId) => {
+    setProposalFormat(newFormatId)
+    if (proposalText || jobTitle.trim()) {
+      handleGenerate(selectedProfileId, newFormatId)
     }
   }
 
@@ -121,15 +174,15 @@ export default function ProposalPage() {
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Job Matcher
           </button>
-          <h1 className="page-title">Proposal Writer</h1>
+          <h1 className="page-title">AI Proposal Writer Agent</h1>
           <p className="page-subtitle">
-            Generate an interview-winning Upwork proposal personalized to your selected freelancer.
+            Synthesizes freelancer case studies and client requirements into 6 distinct Upwork proposal formats.
           </p>
         </div>
       </div>
 
       {/* Input Section */}
-      <div className="card space-y-5">
+      <div className="card space-y-6">
         <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
           1. Job & Freelancer Details
         </h2>
@@ -145,7 +198,7 @@ export default function ProposalPage() {
             >
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} — {p.title.slice(0, 50)} (${p.hourly_rate}/hr)
+                  {p.name} — {p.title.slice(0, 50)} (${p.hourly_rate}/hr) {p.specialized_role ? `[${p.specialized_role}]` : ''}
                 </option>
               ))}
             </select>
@@ -158,7 +211,7 @@ export default function ProposalPage() {
             <label className="label">Job Title *</label>
             <input
               className="input"
-              placeholder="e.g. AI Automation Specialist needed for n8n & Make"
+              placeholder="e.g. AI Automation Specialist needed for n8n & HubSpot"
               value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)}
             />
@@ -176,7 +229,7 @@ export default function ProposalPage() {
           </div>
 
           <div>
-            <label className="label">Client Questions (Optional)</label>
+            <label className="label">Client Screening Questions (Optional)</label>
             <textarea
               className="textarea"
               rows={2}
@@ -184,50 +237,62 @@ export default function ProposalPage() {
               value={clientQuestions}
               onChange={(e) => setClientQuestions(e.target.value)}
             />
-            <p className="helper-text">Our AI will automatically write personalized answers for each question.</p>
+            <p className="helper-text">Our AI will automatically write tailored proof-based answers for each question.</p>
           </div>
         </div>
 
-        {/* Style selection */}
-        <div>
-          <label className="label">Proposal Tone / Style</label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {STYLES.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => {
-                  setStyle(st.id)
-                  if (proposalText) handleGenerate(selectedProfileId, st.id)
-                }}
-                className={`p-3 rounded-xl border text-left transition-all ${
-                  style === st.id
-                    ? 'border-orange-500 bg-orange-50/60 ring-2 ring-orange-500/20'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className={`text-xs font-bold ${style === st.id ? 'text-orange-700' : 'text-slate-800'}`}>
-                  {st.label}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                  {st.desc}
-                </div>
-              </button>
-            ))}
+        {/* 6-Format Strategy Selection */}
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center justify-between">
+            <label className="label mb-0">Select Proposal Format & Strategy</label>
+            <span className="text-[11px] text-slate-400">Click to switch or regenerate format</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {PROPOSAL_FORMATS.map((fmt) => {
+              const isSelected = proposalFormat === fmt.id
+              return (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  onClick={() => handleFormatChange(fmt.id)}
+                  className={`p-3.5 rounded-2xl border text-left transition-all relative flex flex-col justify-between ${
+                    isSelected
+                      ? 'border-orange-500 bg-orange-50/70 ring-2 ring-orange-500/20 shadow-sm'
+                      : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-base">{fmt.icon}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${fmt.tagClass}`}>
+                        {fmt.tag}
+                      </span>
+                    </div>
+                    <div className={`text-xs font-bold ${isSelected ? 'text-orange-900' : 'text-slate-800'}`}>
+                      {fmt.label}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                      {fmt.desc}
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
           </div>
         </div>
 
         {/* Generate button */}
         <div className="pt-2 flex justify-end">
           <button
-            onClick={() => handleGenerate(selectedProfileId, style)}
+            onClick={() => handleGenerate(selectedProfileId, proposalFormat)}
             disabled={generating}
-            className="btn-primary w-full sm:w-auto px-8 py-3 text-base"
+            className="btn-primary w-full sm:w-auto px-8 py-3 text-base shadow-sm"
           >
             {generating ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin" />
-                <span>Writing Proposal...</span>
+                <span>Writing {PROPOSAL_FORMATS.find(f => f.id === proposalFormat)?.label}...</span>
               </>
             ) : (
               <>
@@ -242,21 +307,55 @@ export default function ProposalPage() {
       {/* Generated Proposal Output */}
       {proposalData && (
         <div className="space-y-6 pt-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">
-              2. Your Tailored Proposal
-            </h2>
-            <span className="text-xs text-slate-500">
-              {wordCount} words • ~1 min read
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-900">
+                  2. Generated Upwork Proposal
+                </h2>
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
+                  {PROPOSAL_FORMATS.find(f => f.id === proposalFormat)?.label || proposalFormat}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Optimized with first-person case studies and client preview hooks.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+              <span className="bg-slate-100 px-2.5 py-1 rounded-lg">
+                {wordCount} words
+              </span>
+              <span className="bg-slate-100 px-2.5 py-1 rounded-lg">
+                ~{Math.max(1, Math.ceil(wordCount / 180))} min read
+              </span>
+            </div>
+          </div>
+
+          {/* Quick Format Switcher Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+            <span className="text-[11px] font-bold text-slate-400 shrink-0 mr-1">Switch Style:</span>
+            {PROPOSAL_FORMATS.map((fmt) => (
+              <button
+                key={fmt.id}
+                onClick={() => handleFormatChange(fmt.id)}
+                className={`px-3 py-1.5 rounded-xl font-medium shrink-0 transition-all ${
+                  proposalFormat === fmt.id
+                    ? 'bg-orange-500 text-white font-bold shadow-sm'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {fmt.icon} {fmt.label}
+              </button>
+            ))}
           </div>
 
           {/* First 2 lines preview */}
           {proposalData.hook && (
-            <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 space-y-1">
+            <div className="bg-orange-50/80 border border-orange-200 rounded-2xl p-4 space-y-1.5 shadow-sm">
               <div className="flex items-center gap-1.5 text-xs font-bold text-orange-800 uppercase tracking-wide">
                 <MessageSquareQuote className="w-4 h-4 text-orange-600" />
-                What the Client Sees in their Upwork Inbox (First 2 Lines)
+                Upwork Inbox Preview (The First 2 Lines the Client Sees)
               </div>
               <p className="text-sm text-slate-800 font-medium italic leading-relaxed pt-1">
                 "{proposalData.hook}"
@@ -353,11 +452,11 @@ export default function ProposalPage() {
           <div className="card space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Full Cover Letter
+                Full Cover Letter (Editable)
               </span>
               <button
                 onClick={handleCopy}
-                className="btn-primary py-2 px-4 text-xs font-bold"
+                className="btn-primary py-2 px-4 text-xs font-bold shadow-sm"
               >
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 <span>{copied ? 'Copied to Clipboard!' : 'Copy Proposal for Upwork'}</span>
@@ -365,7 +464,7 @@ export default function ProposalPage() {
             </div>
 
             <textarea
-              rows={12}
+              rows={13}
               value={proposalText}
               onChange={(e) => setProposalText(e.target.value)}
               className="textarea text-sm leading-relaxed text-slate-800 bg-slate-50/50 border-slate-200 focus:bg-white font-sans"
