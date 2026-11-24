@@ -27,7 +27,9 @@ export const generateProposal = (data) => api.post('/proposal/generate', data)
 
 // ── Portfolio & Case Studies ──────────────────────────────────────────────────
 export const getPortfolioProjects = (profileId) => api.get(`/portfolio/${profileId}`)
+export const getPortfolioProject = (projectId) => api.get(`/portfolio/project/${projectId}`)
 export const createPortfolioProject = (data) => api.post('/portfolio', data)
+export const updatePortfolioProject = (id, data) => api.put(`/portfolio/${id}`, data)
 export const deletePortfolioProject = (id) => api.delete(`/portfolio/${id}`)
 export const matchPortfolioProjects = (data) => api.post('/portfolio/match', data)
 

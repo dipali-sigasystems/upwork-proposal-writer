@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, status
 from typing import List, Dict, Any, Optional
 from app.models import (
     PortfolioProjectCreate,
+    PortfolioProjectUpdate,
     PortfolioProjectResponse,
     PortfolioMatchRequest
 )
@@ -39,6 +40,22 @@ def get_portfolio_for_profile(profile_id: str) -> List[PortfolioProjectResponse]
         )
 
 
+@router.get(
+    "/project/{project_id}",
+    response_model=PortfolioProjectResponse,
+    summary="Get details for a single portfolio project"
+)
+def get_single_project(project_id: str) -> PortfolioProjectResponse:
+    """Retrieve details for a single portfolio case study by ID."""
+    proj = supabase_service.get_portfolio_project_by_id(project_id)
+    if not proj:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Portfolio project '{project_id}' not found."
+        )
+    return PortfolioProjectResponse(**proj)
+
+
 @router.post(
     "",
     response_model=PortfolioProjectResponse,
@@ -48,15 +65,13 @@ def get_portfolio_for_profile(profile_id: str) -> List[PortfolioProjectResponse]
 def add_portfolio_project(project: PortfolioProjectCreate) -> PortfolioProjectResponse:
     """Creates a case study and automatically computes its 384d vector embedding."""
     try:
+        achievements_data = [
+            a.dict() if hasattr(a, "dict") else a for a in (project.achievements or [])
+        ]
         # Build semantic text representation for vectorization
-        text = embedding_service.build_project_text(
-            title=project.title,
-            problem_statement=project.problem_statement,
-            solution_delivered=project.solution_delivered,
-            measurable_outcome=project.measurable_outcome,
-            tech_stack=project.tech_stack,
-            client_industry=project.client_industry
-        )
+        proj_dict = project.dict()
+        proj_dict["achievements"] = achievements_data
+        text = embedding_service.build_project_text(**proj_dict)
         embedding = embedding_service.generate_embedding(text)
         created = supabase_service.create_portfolio_project(project.dict(), embedding)
         return PortfolioProjectResponse(**created)
@@ -68,12 +83,54 @@ def add_portfolio_project(project: PortfolioProjectCreate) -> PortfolioProjectRe
         )
 
 
+@router.put(
+    "/{project_id}",
+    response_model=PortfolioProjectResponse,
+    summary="Update an existing portfolio project"
+)
+def update_project(project_id: str, updates: PortfolioProjectUpdate) -> PortfolioProjectResponse:
+    """Updates an existing case study and re-generates its 384d vector embedding."""
+    existing = supabase_service.get_portfolio_project_by_id(project_id)
+    if not existing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{project_id}' not found."
+        )
+
+    try:
+        update_dict = updates.dict(exclude_unset=True)
+        merged = {**existing, **update_dict}
+
+        achievements_data = [
+            a.dict() if hasattr(a, "dict") else a for a in (merged.get("achievements") or [])
+        ]
+        merged["achievements"] = achievements_data
+        # Re-compute vector embedding with updated attributes
+        text = embedding_service.build_project_text(**merged)
+        new_embedding = embedding_service.generate_embedding(text)
+        updated = supabase_service.update_portfolio_project(project_id, update_dict, new_embedding)
+        if not updated:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Update operation failed."
+            )
+        return PortfolioProjectResponse(**updated)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating portfolio project {project_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update portfolio project: {str(e)}"
+        )
+
+
 @router.delete(
     "/{project_id}",
     summary="Delete a portfolio project"
 )
 def delete_project(project_id: str) -> Dict[str, str]:
-    """Deletes a portfolio project from Supabase."""
+    """Deletes a portfolio project from Supabase and local cache."""
     success = supabase_service.delete_portfolio_project(project_id)
     if not success:
         raise HTTPException(

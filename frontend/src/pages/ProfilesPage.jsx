@@ -3,11 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import {
   Users, Plus, Trash2, Loader2, RefreshCw, ChevronDown, ChevronUp, Sparkles,
   MapPin, Clock, Star, Award, Briefcase, FileText, ExternalLink, TrendingUp, X,
-  Pencil, Search, Tag, Filter, CheckCircle2, Send
+  Pencil, Search, Tag, Filter, CheckCircle2, Send, AlertCircle
 } from 'lucide-react'
 import {
   getProfiles, deleteProfile, seedProfiles, createProfile, updateProfile, parseRawUpworkProfile,
-  getPortfolioProjects, createPortfolioProject, deletePortfolioProject
+  getPortfolioProjects, createPortfolioProject, updatePortfolioProject, deletePortfolioProject
 } from '../services/api'
 import toast from 'react-hot-toast'
 
@@ -16,7 +16,7 @@ export default function ProfilesPage() {
   const [profiles, setProfiles] = useState([])
   const [loading, setLoading] = useState(false)
   const [seeding, setSeeding] = useState(false)
-  const [expanded, setExpanded] = useState(null)
+  const [expanded, setExpanded] = useState(0)
   const [showAdd, setShowAdd] = useState(false)
   const [showRaw, setShowRaw] = useState(false)
 
@@ -31,7 +31,7 @@ export default function ProfilesPage() {
   // Portfolio case studies mapped by profile_id
   const [portfolioByProfile, setPortfolioByProfile] = useState({})
   const [loadingPortfolio, setLoadingPortfolio] = useState({})
-  const [caseStudyModal, setCaseStudyModal] = useState({ open: false, profileId: null, profileName: '' })
+  const [caseStudyModal, setCaseStudyModal] = useState({ open: false, profileId: null, profileName: '', project: null })
 
   const loadPortfolioForProfile = async (profileId) => {
     setLoadingPortfolio((prev) => ({ ...prev, [profileId]: true }))
@@ -95,13 +95,13 @@ export default function ProfilesPage() {
   }
 
   const handleDeleteCaseStudy = async (projectId, profileId, projectTitle) => {
-    if (!confirm(`Delete case study "${projectTitle}"?`)) return
+    if (!confirm(`Delete project "${projectTitle}"?`)) return
     try {
       await deletePortfolioProject(projectId)
-      toast.success('Case study deleted')
+      toast.success('Project deleted')
       loadPortfolioForProfile(profileId)
     } catch {
-      toast.error('Could not delete case study')
+      toast.error('Could not delete project')
     }
   }
 
@@ -360,14 +360,6 @@ export default function ProfilesPage() {
                             {p.agency}
                           </span>
                         )}
-
-                        {/* Case Study Count Badge */}
-                        {caseStudies.length > 0 && (
-                          <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/90 px-2 py-0.5 rounded-full">
-                            <Award className="w-3 h-3 text-emerald-600" />
-                            {caseStudies.length} Case {caseStudies.length === 1 ? 'Study' : 'Studies'}
-                          </span>
-                        )}
                       </div>
 
                       <p className="text-xs text-slate-500 font-medium">{p.title}</p>
@@ -469,14 +461,75 @@ export default function ProfilesPage() {
                       </p>
                     </div>
 
-                    {/* Deep Case Studies Section */}
+                    {/* Employment History Section */}
+                    {((p.employment_history && p.employment_history.length > 0) || (p.work_history && p.work_history.length > 0)) && (
+                      <div className="space-y-3 pt-2 border-t border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <Briefcase className="w-4 h-4 text-indigo-600" />
+                          <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                            Employment History
+                          </h4>
+                        </div>
+                        <div className="space-y-3">
+                          {((p.employment_history && p.employment_history.length > 0) ? p.employment_history : p.work_history).map((wh, whIdx) => (
+                            <div key={whIdx} className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-2 text-xs">
+                              <div className="flex items-start justify-between gap-2 flex-wrap border-b border-slate-200/60 pb-2">
+                                <div>
+                                  <span className="font-bold text-slate-900 text-sm">{wh.role || wh.title}</span>
+                                  {wh.company && (
+                                    <span className="text-indigo-700 font-bold ml-1.5 text-xs">@ {wh.company}</span>
+                                  )}
+                                </div>
+                                {(wh.dates || wh.period) && (
+                                  <span className="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-0.5 rounded-md shadow-xs">
+                                    {wh.dates || wh.period}
+                                  </span>
+                                )}
+                              </div>
+                              {wh.overview && (
+                                typeof wh.overview === 'string' ? (
+                                  <div className="space-y-1 pt-1">
+                                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Overview:</div>
+                                    <p className="text-slate-700 leading-relaxed whitespace-pre-line">{wh.overview}</p>
+                                  </div>
+                                ) : Array.isArray(wh.overview) ? (
+                                  <div className="space-y-1.5 pt-1">
+                                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Overview:</div>
+                                    <ul className="list-disc list-inside space-y-1.5 text-slate-700 pl-0.5 font-medium leading-relaxed">
+                                      {wh.overview.map((item, oIdx) => (
+                                        <li key={oIdx}>{item}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                ) : null
+                              )}
+                              {wh.bullets && Array.isArray(wh.bullets) && !wh.overview && (
+                                <div className="space-y-1.5 pt-1">
+                                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Overview:</div>
+                                  <ul className="list-disc list-inside space-y-1.5 text-slate-700 pl-0.5 font-medium leading-relaxed">
+                                    {wh.bullets.map((b, bIdx) => (
+                                      <li key={bIdx}>{b}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              {wh.description && !wh.overview && (
+                                <p className="text-slate-700 leading-relaxed whitespace-pre-line">{wh.description}</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Portfolio Projects Section */}
                     <div className="space-y-3 pt-2 border-t border-slate-100">
                       <div className="flex items-center justify-between">
                         <div>
                           <div className="flex items-center gap-2">
                             <Award className="w-4 h-4 text-emerald-600" />
                             <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                              Portfolio Case Studies & Verified Metrics ({caseStudies.length})
+                              Portfolio Projects ({caseStudies.length})
                             </h4>
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -485,11 +538,11 @@ export default function ProfilesPage() {
                         </div>
 
                         <button
-                          onClick={() => setCaseStudyModal({ open: true, profileId: p.id, profileName: p.name })}
+                          onClick={() => setCaseStudyModal({ open: true, profileId: p.id, profileName: p.name, project: null })}
                           className="btn-secondary text-xs py-1.5 px-3 font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          Add Case Study
+                          Add Project
                         </button>
                       </div>
 
@@ -499,78 +552,112 @@ export default function ProfilesPage() {
                         </div>
                       ) : caseStudies.length === 0 ? (
                         <div className="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-5 text-center space-y-2">
-                          <p className="text-xs text-slate-600 font-medium">No granular case studies added yet for {p.name}.</p>
+                          <p className="text-xs text-slate-600 font-medium">No portfolio projects added yet for {p.name}.</p>
                           <p className="text-[11px] text-slate-400 max-w-md mx-auto">
-                            Adding projects with measurable outcomes (e.g. "Saved 20 hrs/week", "Processed 500k leads") improves job matching by up to 40% and automatically inserts proof into generated proposals.
+                            Adding projects with measurable outcomes improves job matching and automatically inserts proof into generated proposals.
                           </p>
                           <button
-                            onClick={() => setCaseStudyModal({ open: true, profileId: p.id, profileName: p.name })}
+                            onClick={() => setCaseStudyModal({ open: true, profileId: p.id, profileName: p.name, project: null })}
                             className="btn-primary text-xs py-1.5 px-3 mt-1"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            Add First Case Study
+                            Add First Project
                           </button>
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 gap-3">
                           {caseStudies.map((proj) => (
-                            <div key={proj.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2">
+                            <div key={proj.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
                               <div className="flex items-start justify-between gap-3">
                                 <div>
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <span className="text-sm font-bold text-slate-900">{proj.title}</span>
-                                    {proj.client_industry && (
-                                      <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-                                        {proj.client_industry}
+                                    {proj.role && (
+                                      <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200/60 px-2.5 py-0.5 rounded-md">
+                                        My role: {proj.role}
                                       </span>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-2 shrink-0">
+                                <div className="flex items-center gap-1.5 shrink-0">
                                   {proj.live_url && (
                                     <a
                                       href={proj.live_url}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="text-xs text-slate-500 hover:text-emerald-700 p-1"
+                                      className="text-xs text-slate-500 hover:text-emerald-700 p-1.5 rounded-lg hover:bg-slate-100 transition"
                                       title="Open Project Link"
                                     >
                                       <ExternalLink className="w-3.5 h-3.5" />
                                     </a>
                                   )}
                                   <button
+                                    onClick={() => setCaseStudyModal({ open: true, profileId: p.id, profileName: p.name, project: proj })}
+                                    className="text-slate-400 hover:text-indigo-600 p-1.5 rounded-lg hover:bg-slate-100 transition"
+                                    title="Edit Project"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
                                     onClick={() => handleDeleteCaseStudy(proj.id, p.id, proj.title)}
-                                    className="text-slate-400 hover:text-red-500 p-1"
-                                    title="Delete Case Study"
+                                    className="text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-slate-100 transition"
+                                    title="Delete Project"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
                               </div>
 
-                              {/* Problem & Solution */}
-                              <div className="space-y-1 text-xs text-slate-600">
-                                <p><strong className="text-slate-700">Problem:</strong> {proj.problem_statement}</p>
-                                <p><strong className="text-slate-700">Solution:</strong> {proj.solution_delivered}</p>
-                              </div>
-
-                              {/* Measurable Outcome Banner */}
-                              {proj.measurable_outcome && (
-                                <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200/80 rounded-lg px-3 py-1.5 text-xs text-emerald-800 font-semibold">
-                                  <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
-                                  <span>Outcome: {proj.measurable_outcome}</span>
+                              {/* Project Description */}
+                              {(proj.project_description || proj.solution_delivered || proj.problem_statement) && (
+                                <div className="space-y-1">
+                                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                    Project description
+                                  </div>
+                                  <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/70 p-3 rounded-lg border border-slate-100 whitespace-pre-line">
+                                    {proj.project_description || (proj.problem_statement && proj.solution_delivered ? `${proj.problem_statement}\n\n${proj.solution_delivered}` : proj.solution_delivered || proj.problem_statement)}
+                                  </p>
                                 </div>
                               )}
 
-                              {/* Tech Stack */}
-                              {proj.tech_stack && proj.tech_stack.length > 0 && (
-                                <div className="flex flex-wrap gap-1 pt-1">
-                                  {proj.tech_stack.map((t) => (
-                                    <span key={t} className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-medium rounded">
-                                      {t}
-                                    </span>
-                                  ))}
+                              {/* Skills and deliverables */}
+                              {proj.skills && proj.skills.length > 0 && (
+                                <div className="space-y-1.5">
+                                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                    Skills and deliverables
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {proj.skills.map((s) => (
+                                      <span key={s} className="px-2.5 py-1 bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-medium rounded-lg">
+                                        {s}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Project Overview */}
+                              {proj.project_overview && (
+                                <div className="space-y-1">
+                                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                    Project Overview
+                                  </div>
+                                  <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/70 p-3 rounded-lg border border-slate-100 whitespace-pre-line">
+                                    {proj.project_overview}
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* Related Builds / Tools */}
+                              {(proj.related_builds || (proj.tech_stack && proj.tech_stack.length > 0)) && (
+                                <div className="space-y-1">
+                                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                    Related builds
+                                  </div>
+                                  <p className="text-xs text-slate-600 bg-slate-50/70 px-3 py-2 rounded-lg border border-slate-100">
+                                    {proj.related_builds || (Array.isArray(proj.tech_stack) ? proj.tech_stack.join(' · ') : proj.tech_stack)}
+                                  </p>
                                 </div>
                               )}
                             </div>
@@ -598,15 +685,16 @@ export default function ProfilesPage() {
         />
       )}
 
-      {/* Add Case Study Modal */}
+      {/* Add / Edit Case Study Modal */}
       {caseStudyModal.open && (
         <AddCaseStudyModal
           profileId={caseStudyModal.profileId}
           profileName={caseStudyModal.profileName}
-          onClose={() => setCaseStudyModal({ open: false, profileId: null, profileName: '' })}
+          project={caseStudyModal.project}
+          onClose={() => setCaseStudyModal({ open: false, profileId: null, profileName: '', project: null })}
           onSuccess={() => {
             loadPortfolioForProfile(caseStudyModal.profileId)
-            setCaseStudyModal({ open: false, profileId: null, profileName: '' })
+            setCaseStudyModal({ open: false, profileId: null, profileName: '', project: null })
           }}
         />
       )}
@@ -627,12 +715,52 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
     bio: profile.bio || '',
     skills: (profile.skills || []).join(', '),
   })
+  const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+
+  const validateField = (field, val) => {
+    let err = ''
+    const trimmed = (val || '').toString().trim()
+    if (field === 'name') {
+      if (!trimmed) err = 'Full Name is required.'
+      else if (trimmed.length < 2) err = 'Name must be at least 2 characters.'
+      else if (trimmed.length > 120) err = 'Name cannot exceed 120 characters.'
+    } else if (field === 'title') {
+      if (!trimmed) err = 'Headline / Title is required.'
+      else if (trimmed.length < 3) err = 'Title must be at least 3 characters.'
+      else if (trimmed.length > 200) err = 'Title cannot exceed 200 characters.'
+    } else if (field === 'hourly_rate') {
+      if (val !== '' && (isNaN(Number(val)) || Number(val) < 0)) {
+        err = 'Hourly rate must be a valid positive number.'
+      }
+    } else if (field === 'bio') {
+      if (!trimmed) err = 'About / Overview Bio is required.'
+      else if (trimmed.length < 10) err = 'Bio must be at least 10 characters.'
+      else if (trimmed.length > 5000) err = 'Bio cannot exceed 5,000 characters.'
+    }
+    return err
+  }
+
+  const handleChange = (field, val) => {
+    setForm(prev => ({ ...prev, [field]: val }))
+    if (errors[field]) {
+      const err = validateField(field, val)
+      setErrors(prev => ({ ...prev, [field]: err || undefined }))
+    }
+  }
 
   const handleUpdate = async (e) => {
     e.preventDefault()
-    if (!form.name.trim() || !form.title.trim() || !form.bio.trim()) {
-      toast.error('Name, headline, and bio are required')
+    const newErrors = {}
+    ;['name', 'title', 'hourly_rate', 'bio'].forEach(f => {
+      const err = validateField(f, form[f])
+      if (err) newErrors[f] = err
+    })
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors)
+      const firstErr = Object.values(newErrors)[0]
+      toast.error(firstErr || 'Please check the required fields.')
       return
     }
 
@@ -658,7 +786,8 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
       toast.success('Freelancer updated and vector re-embedded!')
       onSuccess()
     } catch (err) {
-      toast.error('Could not update profile. Check backend logs.')
+      const detail = err.response?.data?.detail
+      toast.error(typeof detail === 'string' ? detail : 'Could not update profile. Check backend logs.')
     } finally {
       setSaving(false)
     }
@@ -684,33 +813,59 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
         <form onSubmit={handleUpdate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="label">Full Name *</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="label mb-0">Full Name *</label>
+                <span className="text-[10px] text-slate-400">{form.name.length}/120</span>
+              </div>
               <input
-                className="input"
+                className={`input ${errors.name ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
                 value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                onChange={(e) => handleChange('name', e.target.value)}
                 required
               />
+              {errors.name && (
+                <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {errors.name}
+                </p>
+              )}
             </div>
             <div>
               <label className="label">Hourly Rate ($/hr)</label>
               <input
                 type="number"
-                className="input"
+                className={`input ${errors.hourly_rate ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
                 value={form.hourly_rate}
-                onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })}
+                onChange={(e) => handleChange('hourly_rate', e.target.value)}
+                min="0"
+                step="0.5"
               />
+              {errors.hourly_rate && (
+                <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {errors.hourly_rate}
+                </p>
+              )}
             </div>
           </div>
 
           <div>
-            <label className="label">Headline / Title *</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">Headline / Title *</label>
+              <span className="text-[10px] text-slate-400">{form.title.length}/200</span>
+            </div>
             <input
-              className="input"
+              className={`input ${errors.title ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
               value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              onChange={(e) => handleChange('title', e.target.value)}
               required
             />
+            {errors.title && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.title}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -720,7 +875,7 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
                 className="input"
                 placeholder="e.g. AI Automation Specialist"
                 value={form.specialized_role}
-                onChange={(e) => setForm({ ...form, specialized_role: e.target.value })}
+                onChange={(e) => handleChange('specialized_role', e.target.value)}
               />
             </div>
             <div>
@@ -728,7 +883,7 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
               <select
                 className="input"
                 value={form.availability_status}
-                onChange={(e) => setForm({ ...form, availability_status: e.target.value })}
+                onChange={(e) => handleChange('availability_status', e.target.value)}
               >
                 <option value="available">Available Now</option>
                 <option value="busy">Partially Booked</option>
@@ -744,7 +899,7 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
                 className="input"
                 placeholder="e.g. More than 30 hrs/week"
                 value={form.availability}
-                onChange={(e) => setForm({ ...form, availability: e.target.value })}
+                onChange={(e) => handleChange('availability', e.target.value)}
               />
             </div>
             <div>
@@ -753,20 +908,29 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
                 className="input"
                 placeholder="e.g. San Francisco, USA"
                 value={form.location}
-                onChange={(e) => setForm({ ...form, location: e.target.value })}
+                onChange={(e) => handleChange('location', e.target.value)}
               />
             </div>
           </div>
 
           <div>
-            <label className="label">About / Overview Bio *</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">About / Overview Bio *</label>
+              <span className="text-[10px] text-slate-400">{form.bio.length}/5000 (min 10)</span>
+            </div>
             <textarea
-              className="textarea"
+              className={`textarea ${errors.bio ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
               rows={4}
               value={form.bio}
-              onChange={(e) => setForm({ ...form, bio: e.target.value })}
+              onChange={(e) => handleChange('bio', e.target.value)}
               required
             />
+            {errors.bio && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.bio}
+              </p>
+            )}
           </div>
 
           <div>
@@ -774,7 +938,7 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
             <input
               className="input"
               value={form.skills}
-              onChange={(e) => setForm({ ...form, skills: e.target.value })}
+              onChange={(e) => handleChange('skills', e.target.value)}
             />
           </div>
 
@@ -811,178 +975,368 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
   )
 }
 
-function AddCaseStudyModal({ profileId, profileName, onClose, onSuccess }) {
+function AddCaseStudyModal({ profileId, profileName, project, onClose, onSuccess }) {
+  const isEditing = Boolean(project?.id)
   const [form, setForm] = useState({
-    title: '',
-    client_industry: '',
-    problem_statement: '',
-    solution_delivered: '',
-    tech_stack: '',
-    measurable_outcome: '',
-    live_url: '',
+    title: project?.title || '',
+    role: project?.role || '',
+    project_description: project?.project_description || (project?.problem_statement && project?.solution_delivered ? `${project.problem_statement}\n\n${project.solution_delivered}` : project?.solution_delivered || project?.problem_statement || ''),
+    skills: project?.skills ? (Array.isArray(project.skills) ? project.skills.join(', ') : project.skills) : '',
+    project_overview: project?.project_overview || '',
+    related_builds: project?.related_builds || (project?.tech_stack && Array.isArray(project.tech_stack) ? project.tech_stack.join(', ') : project?.tech_stack || ''),
+    live_url: project?.live_url || '',
   })
+  const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+
+  const validateField = (name, value) => {
+    let err = ''
+    const trimmed = (value || '').trim()
+
+    if (name === 'title') {
+      if (!trimmed) {
+        err = 'Project Title is required.'
+      } else if (trimmed.length < 3) {
+        err = 'Project Title must be at least 3 characters.'
+      } else if (trimmed.length > 200) {
+        err = 'Project Title cannot exceed 200 characters.'
+      }
+    } else if (name === 'role') {
+      if (trimmed.length > 120) {
+        err = 'Role cannot exceed 120 characters.'
+      }
+    } else if (name === 'project_description') {
+      if (!trimmed) {
+        err = 'Project Description is required.'
+      } else if (trimmed.length < 20) {
+        err = `Please provide a more descriptive summary (${trimmed.length}/20 min characters).`
+      } else if (trimmed.length > 3000) {
+        err = 'Project Description cannot exceed 3,000 characters.'
+      }
+    } else if (name === 'skills') {
+      if (trimmed) {
+        const list = trimmed.split(',').map(s => s.trim()).filter(Boolean)
+        if (list.length > 30) {
+          err = 'Maximum 30 skills allowed.'
+        } else if (list.some(s => s.length > 80)) {
+          err = 'Individual skills cannot exceed 80 characters each.'
+        }
+      }
+    } else if (name === 'project_overview') {
+      if (trimmed.length > 4000) {
+        err = 'Project Overview cannot exceed 4,000 characters.'
+      }
+    } else if (name === 'related_builds') {
+      if (trimmed.length > 500) {
+        err = 'Related Builds cannot exceed 500 characters.'
+      }
+    } else if (name === 'live_url') {
+      if (trimmed) {
+        const urlToTest = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+        const urlRegex = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?::\d+)?(?:\/.*)?$/i
+        if (!urlRegex.test(urlToTest)) {
+          err = 'Please enter a valid URL (e.g. https://example.com or example.com).'
+        } else if (urlToTest.length > 500) {
+          err = 'URL cannot exceed 500 characters.'
+        }
+      }
+    }
+    return err
+  }
+
+  const handleChange = (field, value) => {
+    setForm(prev => ({ ...prev, [field]: value }))
+    if (errors[field]) {
+      const err = validateField(field, value)
+      setErrors(prev => ({ ...prev, [field]: err || undefined }))
+    }
+  }
+
+  const handleBlur = (field) => {
+    const err = validateField(field, form[field])
+    setErrors(prev => ({ ...prev, [field]: err || undefined }))
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!form.title.trim() || !form.problem_statement.trim() || !form.solution_delivered.trim() || !form.measurable_outcome.trim()) {
-      toast.error('Title, Problem, Solution, and Measurable Outcome are required')
+
+    const newErrors = {}
+    const fieldsToValidate = ['title', 'role', 'project_description', 'skills', 'project_overview', 'related_builds', 'live_url']
+    fieldsToValidate.forEach(f => {
+      const err = validateField(f, form[f])
+      if (err) newErrors[f] = err
+    })
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors)
+      const firstError = Object.values(newErrors)[0]
+      toast.error(firstError || 'Please fix the errors in the form.')
       return
     }
 
     setSaving(true)
     try {
-      const techArray = form.tech_stack
-        ? form.tech_stack.split(',').map((s) => s.trim()).filter(Boolean)
+      const skillsArray = form.skills
+        ? form.skills.split(',').map((s) => s.trim()).filter(Boolean)
         : []
 
-      await createPortfolioProject({
+      let formattedUrl = form.live_url.trim()
+      if (formattedUrl && !/^https?:\/\//i.test(formattedUrl)) {
+        formattedUrl = `https://${formattedUrl}`
+      }
+
+      const payload = {
         profile_id: profileId,
         title: form.title.trim(),
-        client_industry: form.client_industry.trim() || 'General',
-        problem_statement: form.problem_statement.trim(),
-        solution_delivered: form.solution_delivered.trim(),
-        tech_stack: techArray,
-        measurable_outcome: form.measurable_outcome.trim(),
-        live_url: form.live_url.trim() || '',
-      })
+        role: form.role.trim(),
+        project_description: form.project_description.trim(),
+        skills: skillsArray,
+        project_overview: form.project_overview.trim(),
+        related_builds: form.related_builds.trim(),
+        live_url: formattedUrl,
+        // Support matcher and search fallbacks seamlessly
+        problem_statement: form.project_description.trim(),
+        solution_delivered: form.project_overview.trim() || form.project_description.trim(),
+        tech_stack: form.related_builds ? form.related_builds.split(/[,·]/).map((s) => s.trim()).filter(Boolean) : [],
+        measurable_outcome: '',
+        achievements: [],
+        client_industry: '',
+        project_type: '',
+        github_url: '',
+      }
 
-      toast.success('Case study saved and vector embedding generated!')
+      if (isEditing) {
+        await updatePortfolioProject(project.id, payload)
+        toast.success('Project updated!')
+      } else {
+        await createPortfolioProject(payload)
+        toast.success('Project saved!')
+      }
       onSuccess()
     } catch (err) {
-      toast.error('Could not save case study. Check backend logs.')
+      const detail = err.response?.data?.detail
+      let errorMsg = isEditing ? 'Could not update project.' : 'Could not save project.'
+      if (typeof detail === 'string') {
+        errorMsg = detail
+      } else if (Array.isArray(detail) && detail.length > 0) {
+        errorMsg = detail.map(d => d.msg || d.loc?.join('.')).join(', ')
+      }
+      toast.error(errorMsg)
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-xl w-full p-6 space-y-4 my-8">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-sm overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full flex flex-col max-h-[90vh] overflow-hidden">
+        {/* Fixed Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 shrink-0 bg-white">
           <div>
             <h3 className="text-base font-bold text-slate-900">
-              Add Case Study for {profileName}
+              {isEditing ? `Edit Project: ${form.title || ''}` : `Add Project for ${profileName}`}
             </h3>
             <p className="text-xs text-slate-500">
-              Automatically creates a 384d vector embedding for Upwork job matching.
+              Enter verified portfolio project details, role, skills, and overview.
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="label">Project Title *</label>
-              <input
-                className="input"
-                placeholder="e.g. B2B Lead Enrichment Engine"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                required
-              />
-            </div>
-            <div>
-              <label className="label">Client Industry</label>
-              <input
-                className="input"
-                placeholder="e.g. SaaS / B2B Marketing"
-                value={form.client_industry}
-                onChange={(e) => setForm({ ...form, client_industry: e.target.value })}
-              />
-            </div>
-          </div>
-
+        {/* Scrollable Form Body */}
+        <form onSubmit={handleSubmit} id="project-form" className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+          {/* Project Title */}
           <div>
-            <label className="label">Measurable Outcome / Metric *</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">Project Title *</label>
+              <span className={`text-[10px] ${form.title.length > 200 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
+                {form.title.length}/200
+              </span>
+            </div>
             <input
-              className="input border-emerald-300 focus:border-emerald-500 bg-emerald-50/20"
-              placeholder="e.g. Saved 25 hrs/week and reached 99.8% verification accuracy"
-              value={form.measurable_outcome}
-              onChange={(e) => setForm({ ...form, measurable_outcome: e.target.value })}
+              className={`input font-medium ${errors.title ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
+              placeholder="e.g. AI Automation n8n - Social Media Content Engine"
+              value={form.title}
+              onChange={(e) => handleChange('title', e.target.value)}
+              onBlur={() => handleBlur('title')}
               required
             />
-            <p className="text-[11px] text-emerald-700 mt-1">
-              💡 Concrete metrics dramatically increase client response rate when cited in proposals.
-            </p>
+            {errors.title && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.title}
+              </p>
+            )}
           </div>
 
+          {/* My Role */}
           <div>
-            <label className="label">Problem Statement *</label>
-            <textarea
-              className="textarea"
-              rows={2}
-              placeholder="What obstacle, manual bottleneck, or technical challenge did the client face?"
-              value={form.problem_statement}
-              onChange={(e) => setForm({ ...form, problem_statement: e.target.value })}
-              required
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">My Role</label>
+              <span className={`text-[10px] ${form.role.length > 120 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
+                {form.role.length}/120
+              </span>
+            </div>
+            <input
+              className={`input ${errors.role ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
+              placeholder="e.g. N8N Expert for AI Automation"
+              value={form.role}
+              onChange={(e) => handleChange('role', e.target.value)}
+              onBlur={() => handleBlur('role')}
             />
+            {errors.role && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.role}
+              </p>
+            )}
           </div>
 
+          {/* Project Description */}
           <div>
-            <label className="label">Solution Delivered *</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">Project Description *</label>
+              <span className={`text-[10px] ${form.project_description.length > 3000 ? 'text-red-500 font-bold' : form.project_description.trim().length < 20 ? 'text-amber-500' : 'text-slate-400'}`}>
+                {form.project_description.length}/3000 (min 20)
+              </span>
+            </div>
             <textarea
-              className="textarea"
-              rows={2}
-              placeholder="What architecture, automated workflow, or tools did you build?"
-              value={form.solution_delivered}
-              onChange={(e) => setForm({ ...form, solution_delivered: e.target.value })}
+              className={`textarea leading-relaxed ${errors.project_description ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
+              rows={4}
+              placeholder="e.g. Built a marketing automation system that generates on-brand social media content without letting AI post unsupervised. Team members submit a form with business details, themes, and promotions; the workflow checks the database, and if the brand is new, AI scrapes the company website plus their last 10 Instagram and 10 Facebook posts, then merges and stores everything so it never re-runs."
+              value={form.project_description}
+              onChange={(e) => handleChange('project_description', e.target.value)}
+              onBlur={() => handleBlur('project_description')}
               required
             />
+            {errors.project_description && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.project_description}
+              </p>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="label">Tech Stack (comma-separated)</label>
-              <input
-                className="input"
-                placeholder="e.g. n8n, HubSpot, Python, Hunter.io"
-                value={form.tech_stack}
-                onChange={(e) => setForm({ ...form, tech_stack: e.target.value })}
-              />
+          {/* Skills and Deliverables */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">Skills and Deliverables</label>
+              <span className="text-[10px] text-slate-400">Comma-separated</span>
             </div>
-            <div>
-              <label className="label">Live URL / Demo Link (Optional)</label>
-              <input
-                className="input"
-                placeholder="e.g. https://github.com/..."
-                value={form.live_url}
-                onChange={(e) => setForm({ ...form, live_url: e.target.value })}
-              />
-            </div>
+            <input
+              className={`input ${errors.skills ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
+              placeholder="e.g. Automation, Social Media Marketing Automation, n8n, Lead Generation Chatbot, AI Implementation"
+              value={form.skills}
+              onChange={(e) => handleChange('skills', e.target.value)}
+              onBlur={() => handleBlur('skills')}
+            />
+            {errors.skills ? (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.skills}
+              </p>
+            ) : (
+              <p className="text-[11px] text-slate-400 mt-1">Enter skills separated by commas</p>
+            )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-secondary text-xs py-2 px-4"
-              disabled={saving}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn-primary text-xs py-2 px-5"
-              disabled={saving}
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Embedding & Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Save & Index Case Study</span>
-                </>
-              )}
-            </button>
+          {/* Project Overview */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">Project Overview</label>
+              <span className={`text-[10px] ${form.project_overview.length > 4000 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
+                {form.project_overview.length}/4000
+              </span>
+            </div>
+            <textarea
+              className={`textarea leading-relaxed ${errors.project_overview ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
+              rows={4}
+              placeholder="e.g. AI Social Media Content Engine with Human-in-the-Loop (n8n) - Built a marketing automation system that generates on-brand social media content... Posts are generated and the workflow pauses for human review and editing before anything continues."
+              value={form.project_overview}
+              onChange={(e) => handleChange('project_overview', e.target.value)}
+              onBlur={() => handleBlur('project_overview')}
+            />
+            {errors.project_overview && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.project_overview}
+              </p>
+            )}
+          </div>
+
+          {/* Related Builds / Tools */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="label mb-0">Related Builds / Tools</label>
+              <span className={`text-[10px] ${form.related_builds.length > 500 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
+                {form.related_builds.length}/500
+              </span>
+            </div>
+            <input
+              className={`input ${errors.related_builds ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
+              placeholder="e.g. content automation with ChatGPT & Claude · data scraping · social media marketing automation · Airtable, Notion & Google Sheets workflows · Zapier & Make.com"
+              value={form.related_builds}
+              onChange={(e) => handleChange('related_builds', e.target.value)}
+              onBlur={() => handleBlur('related_builds')}
+            />
+            {errors.related_builds && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.related_builds}
+              </p>
+            )}
+          </div>
+
+          {/* Live Link */}
+          <div>
+            <label className="label">Project Link (Optional)</label>
+            <input
+              className={`input ${errors.live_url ? 'border-red-400 focus:border-red-500 bg-red-50/20' : ''}`}
+              placeholder="e.g. https://my-app.com"
+              value={form.live_url}
+              onChange={(e) => handleChange('live_url', e.target.value)}
+              onBlur={() => handleBlur('live_url')}
+            />
+            {errors.live_url && (
+              <p className="text-[11px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {errors.live_url}
+              </p>
+            )}
           </div>
         </form>
+
+        {/* Fixed Footer */}
+        <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 shrink-0 bg-slate-50/70">
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-secondary text-xs py-2 px-4"
+            disabled={saving}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="project-form"
+            className="btn-primary text-xs py-2 px-5"
+            disabled={saving}
+          >
+            {saving ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Save Project</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   )

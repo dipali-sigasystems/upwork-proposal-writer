@@ -95,15 +95,43 @@ def generate_heuristic_proposal(
     top_project_title = ""
     top_project_metric = ""
     top_project_desc = ""
+    top_project_skills = ""
+    top_project_achievements = []
+    top_project_links = []
+
     if matched_projects and len(matched_projects) > 0:
         top_p = matched_projects[0]
         top_project_title = top_p.get("title", "a similar project")
         top_project_metric = top_p.get("measurable_outcome", "")
         top_project_desc = top_p.get("solution_delivered", top_p.get("problem_statement", ""))
+        skills_list = top_p.get("skills") or top_p.get("tech_stack") or []
+        if skills_list:
+            top_project_skills = ", ".join(skills_list[:3])
+        ach_list = top_p.get("achievements") or []
+        if ach_list:
+            ach_items = []
+            for a in ach_list:
+                if isinstance(a, dict) and a.get("metric") and a.get("value"):
+                    ach_items.append(f"{a['metric']}: {a['value']}")
+                elif hasattr(a, "metric"):
+                    ach_items.append(f"{a.metric}: {a.value}")
+            if ach_items:
+                top_project_achievements = ach_items
+        if top_p.get("live_url"):
+            top_project_links.append(f"Demo: {top_p['live_url']}")
+        if top_p.get("github_url"):
+            top_project_links.append(f"GitHub: {top_p['github_url']}")
     elif profile.portfolio_items and len(profile.portfolio_items) > 0:
         top_project = profile.portfolio_items[0]
         top_project_title = top_project.get("title", "a similar project")
         top_project_desc = top_project.get("description", "")
+    elif getattr(profile, "employment_history", None) and len(profile.employment_history) > 0:
+        emp = profile.employment_history[0]
+        comp = emp.get("company", "COURTSAPP")
+        role = emp.get("role") or emp.get("title", "Lead AI Engineer")
+        top_project_title = f"{role} at {comp}"
+        bullets = emp.get("bullets", [])
+        top_project_desc = bullets[0] if bullets else emp.get("description", "")
 
     agency_name = getattr(profile, "agency", "SiGa Systems") or "SiGa Systems"
     hook = _generate_format_hook(fmt, request.job_title, skills_sample, top_project_title, top_project_metric, agency_name)
@@ -111,12 +139,14 @@ def generate_heuristic_proposal(
     # Build format-specific body
     body_paragraphs: List[str] = [hook]
 
-    # Proof paragraph
+    # Proof paragraph incorporating skills and achievements
     proof_text = ""
+    achievements_str = f" (Key achievements: {', '.join(top_project_achievements)})" if top_project_achievements else ""
+    skills_cite = f" using {top_project_skills}" if top_project_skills else ""
     if top_project_title and top_project_metric:
-        proof_text = f"Recently, on '{top_project_title}', I built {top_project_desc} — resulting in {top_project_metric}."
+        proof_text = f"Recently, on '{top_project_title}', I engineered {top_project_desc}{skills_cite} — delivering {top_project_metric}{achievements_str}."
     elif top_project_desc:
-        proof_text = f"On a recent build ('{top_project_title}'), I engineered a comparable setup: {top_project_desc}."
+        proof_text = f"On a recent build ('{top_project_title}'), I engineered a comparable setup{skills_cite}: {top_project_desc}{achievements_str}."
 
     if fmt == "concise":
         # Short & Punchy (<100 words)
@@ -231,10 +261,12 @@ def generate_heuristic_proposal(
             q_lower = q_clean.lower()
             if any(w in q_lower for w in ["link", "portfolio", "sample", "github", "url", "proof", "example"]):
                 proof_cite = f" On '{top_project_title}', we achieved: {top_project_metric}." if top_project_metric else ""
-                ans = f"Yes! I have delivered several production systems in this domain.{proof_cite} I'm happy to share live walkthroughs and architecture diagrams during our call."
+                links_cite = f" ({' | '.join(top_project_links)})" if top_project_links else ""
+                ans = f"Yes! I have delivered several production systems in this domain.{proof_cite}{links_cite} I'm happy to share live walkthroughs and architecture diagrams during our call."
             elif any(w in q_lower for w in ["experience", "previously", "built", "worked with", "have you"]):
                 metric_cite = f" (e.g. {top_project_metric})" if top_project_metric else ""
-                ans = f"Yes, absolutely. As a {profile.title}, I regularly build solutions with {skills_sample}{metric_cite}. I can hit the ground running without ramp-up delay."
+                ach_cite = f" with verified results including {top_project_achievements[0]}" if top_project_achievements else ""
+                ans = f"Yes, absolutely. As a {profile.title}, I regularly build solutions with {skills_sample}{metric_cite}{ach_cite}. I can hit the ground running without ramp-up delay."
             else:
                 ans = f"Yes, definitely. With hands-on experience across {skills_sample}, I prioritize clean error boundaries, reliability, and clear communication throughout."
             screening_answers.append(ScreeningAnswer(question=q_clean, answer=ans))
@@ -343,7 +375,8 @@ def generate_upwork_proposal(
             model=settings.HF_GENERATION_MODEL,
             messages=messages,
             max_tokens=900,
-            temperature=0.7
+            temperature=0.7,
+            
         )
 
         raw_output = response.choices[0].message.content or ""
