@@ -5,6 +5,14 @@ Initializes middleware, global exception handlers, and mounts API routers
 for Profiles, Semantic Matching, and Proposal Generation.
 """
 
+import sys
+from pathlib import Path
+
+# Ensure backend root is always in sys.path so 'app' imports work from any working directory
+_backend_root = str(Path(__file__).resolve().parent.parent)
+if _backend_root not in sys.path:
+    sys.path.insert(0, _backend_root)
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
