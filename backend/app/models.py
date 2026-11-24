@@ -45,6 +45,7 @@ class ProfileBase(BaseModel):
     education: List[Dict[str, Any]] = Field(default_factory=list, description="Education history")
     certifications: List[Dict[str, Any]] = Field(default_factory=list, description="Verified certifications")
     work_history: List[Dict[str, Any]] = Field(default_factory=list, description="Upwork project work history")
+    employment_history: List[Dict[str, Any]] = Field(default_factory=list, description="Employment & leadership history")
     testimonials: List[Dict[str, Any]] = Field(default_factory=list, description="Client endorsements and testimonials")
     portfolio_items: List[Dict[str, Any]] = Field(default_factory=list, description="Portfolio projects")
     past_proposals: List[str] = Field(default_factory=list, description="Past winning proposals for style adaptation")
@@ -87,6 +88,7 @@ class ProfileUpdate(BaseModel):
     education: Optional[List[Dict[str, Any]]] = None
     certifications: Optional[List[Dict[str, Any]]] = None
     work_history: Optional[List[Dict[str, Any]]] = None
+    employment_history: Optional[List[Dict[str, Any]]] = None
     testimonials: Optional[List[Dict[str, Any]]] = None
     portfolio_items: Optional[List[Dict[str, Any]]] = None
     past_proposals: Optional[List[str]] = None
@@ -101,22 +103,209 @@ class ProfileResponse(ProfileBase):
 
 
 # ── Aliases for backward compatibility with matcher.py ───────────────────────
+class AchievementItem(BaseModel):
+    """Schema representing a structured measurable achievement or metric."""
+    metric: str = Field(..., description="E.g. Speed / Latency, Revenue, Hours Saved")
+    value: str = Field(..., description="E.g. 75% faster, $50,000+, 20 hrs/week")
+    description: Optional[str] = Field(default="", description="Brief context of the achievement")
+
+
 class PortfolioProjectCreate(BaseModel):
-    """Schema for creating a granular portfolio project/case-study with measurable metrics."""
+    """Clean schema for creating a portfolio project matching native Upwork fields with strict validation."""
     profile_id: str = Field(..., description="UUID of the parent freelancer profile")
-    title: str = Field(..., min_length=2, max_length=200, description="Project title")
-    client_industry: Optional[str] = Field(default="", description="Industry or client domain")
-    problem_statement: str = Field(..., min_length=5, description="Client challenge / problem solved")
-    solution_delivered: str = Field(..., min_length=5, description="Technical solution built")
-    tech_stack: List[str] = Field(default_factory=list, description="Technologies used")
-    measurable_outcome: str = Field(..., min_length=3, description="Measurable outcome or metric (e.g. Saved 20 hrs/week)")
-    live_url: Optional[str] = Field(default="", description="Live demo, GitHub, or case-study link")
+    title: str = Field(..., min_length=3, max_length=200, description="Project title")
+    role: Optional[str] = Field(default="", max_length=120, description="Freelancer role (e.g. N8N Expert for AI Automation)")
+    project_description: Optional[str] = Field(default="", max_length=5000, description="Full project description")
+    skills: List[str] = Field(default_factory=list, description="Skills and deliverables")
+    project_overview: Optional[str] = Field(default="", max_length=5000, description="Detailed project overview")
+    related_builds: Optional[str] = Field(default="", max_length=1000, description="Related builds & tools (e.g. ChatGPT, Claude, Airtable, Zapier)")
+    live_url: Optional[str] = Field(default="", max_length=500, description="Project link or demo URL")
+
+    # Optional fields for backward compatibility
+    client_industry: Optional[str] = Field(default="")
+    project_type: Optional[str] = Field(default="")
+    problem_statement: Optional[str] = Field(default="")
+    solution_delivered: Optional[str] = Field(default="")
+    tech_stack: List[str] = Field(default_factory=list)
+    measurable_outcome: Optional[str] = Field(default="")
+    achievements: List[AchievementItem] = Field(default_factory=list)
+    github_url: Optional[str] = Field(default="")
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        cleaned = v.strip() if v else ""
+        if len(cleaned) < 3:
+            raise ValueError("Project title must be at least 3 characters long.")
+        if len(cleaned) > 200:
+            raise ValueError("Project title cannot exceed 200 characters.")
+        return cleaned
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, v: Optional[str]) -> str:
+        cleaned = v.strip() if v else ""
+        if len(cleaned) > 120:
+            raise ValueError("Role cannot exceed 120 characters.")
+        return cleaned
+
+    @field_validator("project_description")
+    @classmethod
+    def validate_project_description(cls, v: Optional[str]) -> str:
+        cleaned = v.strip() if v else ""
+        if cleaned and len(cleaned) < 10:
+            raise ValueError("Project description must be at least 10 characters long.")
+        if len(cleaned) > 5000:
+            raise ValueError("Project description cannot exceed 5000 characters.")
+        return cleaned
+
+    @field_validator("skills")
+    @classmethod
+    def validate_skills(cls, v: List[str]) -> List[str]:
+        cleaned_skills = []
+        for s in v:
+            item = s.strip()
+            if item and item not in cleaned_skills:
+                if len(item) > 80:
+                    item = item[:80]
+                cleaned_skills.append(item)
+        return cleaned_skills[:30]
+
+    @field_validator("project_overview")
+    @classmethod
+    def validate_project_overview(cls, v: Optional[str]) -> str:
+        cleaned = v.strip() if v else ""
+        if len(cleaned) > 5000:
+            raise ValueError("Project overview cannot exceed 5000 characters.")
+        return cleaned
+
+    @field_validator("related_builds")
+    @classmethod
+    def validate_related_builds(cls, v: Optional[str]) -> str:
+        cleaned = v.strip() if v else ""
+        if len(cleaned) > 1000:
+            raise ValueError("Related builds cannot exceed 1000 characters.")
+        return cleaned
+
+    @field_validator("live_url")
+    @classmethod
+    def validate_live_url(cls, v: Optional[str]) -> str:
+        if not v:
+            return ""
+        cleaned = v.strip()
+        if cleaned:
+            if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+                cleaned = "https://" + cleaned
+            if len(cleaned) > 500:
+                raise ValueError("URL cannot exceed 500 characters.")
+        return cleaned
+
+
+class PortfolioProjectUpdate(BaseModel):
+    """Clean schema for updating an existing portfolio project with validation."""
+    title: Optional[str] = Field(default=None, max_length=200)
+    role: Optional[str] = Field(default=None, max_length=120)
+    project_description: Optional[str] = Field(default=None, max_length=5000)
+    skills: Optional[List[str]] = None
+    project_overview: Optional[str] = Field(default=None, max_length=5000)
+    related_builds: Optional[str] = Field(default=None, max_length=1000)
+    live_url: Optional[str] = Field(default=None, max_length=500)
+
+    # Optional fields for backward compatibility
+    client_industry: Optional[str] = None
+    project_type: Optional[str] = None
+    problem_statement: Optional[str] = None
+    solution_delivered: Optional[str] = None
+    tech_stack: Optional[List[str]] = None
+    measurable_outcome: Optional[str] = None
+    achievements: Optional[List[AchievementItem]] = None
+    github_url: Optional[str] = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Project title must be at least 3 characters long.")
+        if len(cleaned) > 200:
+            raise ValueError("Project title cannot exceed 200 characters.")
+        return cleaned
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if len(cleaned) > 120:
+            raise ValueError("Role cannot exceed 120 characters.")
+        return cleaned
+
+    @field_validator("project_description")
+    @classmethod
+    def validate_project_description(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if cleaned and len(cleaned) < 10:
+            raise ValueError("Project description must be at least 10 characters long.")
+        if len(cleaned) > 5000:
+            raise ValueError("Project description cannot exceed 5000 characters.")
+        return cleaned
+
+    @field_validator("skills")
+    @classmethod
+    def validate_skills(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return None
+        cleaned_skills = []
+        for s in v:
+            item = s.strip()
+            if item and item not in cleaned_skills:
+                cleaned_skills.append(item[:80])
+        return cleaned_skills[:30]
+
+    @field_validator("project_overview")
+    @classmethod
+    def validate_project_overview(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if len(cleaned) > 5000:
+            raise ValueError("Project overview cannot exceed 5000 characters.")
+        return cleaned
+
+    @field_validator("related_builds")
+    @classmethod
+    def validate_related_builds(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if len(cleaned) > 1000:
+            raise ValueError("Related builds cannot exceed 1000 characters.")
+        return cleaned
+
+    @field_validator("live_url")
+    @classmethod
+    def validate_live_url(cls, v: Optional[str]) -> Optional[str]:
+        if not v:
+            return ""
+        cleaned = v.strip()
+        if cleaned:
+            if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+                cleaned = "https://" + cleaned
+            if len(cleaned) > 500:
+                raise ValueError("URL cannot exceed 500 characters.")
+        return cleaned
 
 
 class PortfolioProjectResponse(PortfolioProjectCreate):
     """Schema for returning a portfolio project."""
     id: str = Field(..., description="Unique portfolio project UUID")
     created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
     similarity: Optional[float] = None
 
 

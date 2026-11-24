@@ -6,7 +6,7 @@ Provides vector embedding generation using the free Sentence-Transformers model
 to the Hugging Face serverless Inference API.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Any, Dict
 import numpy as np
 import logging
 from app.config import settings
@@ -19,6 +19,7 @@ EMBEDDING_DIM: int = 384
 DEFAULT_ZERO_VECTOR: List[float] = [0.0] * EMBEDDING_DIM
 
 _model = None
+_model_failed = False
 
 
 def get_embedding_model():
@@ -26,9 +27,11 @@ def get_embedding_model():
     Lazy-loads and returns the singleton SentenceTransformer model.
     Loads locally to avoid per-request latency and external API costs.
     """
-    global _model
+    global _model, _model_failed
     if _model is not None:
         return _model
+    if _model_failed:
+        return None
 
     try:
         from sentence_transformers import SentenceTransformer
@@ -41,6 +44,7 @@ def get_embedding_model():
         logger.info("SentenceTransformer model successfully initialized.")
         return _model
     except Exception as e:
+        _model_failed = True
         logger.error(f"Failed to load local SentenceTransformer: {e}")
         return None
 
@@ -89,8 +93,11 @@ def generate_embedding(text: str) -> List[float]:
             logger.error(f"Hugging Face Inference API embedding failed: {api_err}")
 
     # Strategy 3: Safe zero-vector fallback for offline/isolated startup
-    logger.warning("All embedding strategies unavailable; returning zero-vector.")
-    return DEFAULT_ZERO_VECTOR.copy()
+    class EmbeddingError(Exception):
+        pass
+    # at the bottom of generate_embedding:
+    logger.error("All embedding strategies failed.")
+    raise EmbeddingError("Could not generate embedding")
 
 
 def build_profile_text(profile: ProfileBase) -> str:
@@ -141,15 +148,6 @@ def build_profile_text(profile: ProfileBase) -> str:
         if quotes:
             lines.append(f"Client Endorsement Highlights: {' '.join(quotes[:2])}")
 
-    if profile.portfolio_items:
-        project_entries = []
-        for p in profile.portfolio_items:
-            title = p.get("title", "Project")
-            desc = p.get("description", "")
-            tech = ", ".join(p.get("tech_stack", []))
-            project_entries.append(f"{title}: {desc} (Technologies: {tech})")
-        lines.append(f"Portfolio Evidence: {' | '.join(project_entries)}")
-
     return "\n".join(lines)
 
 
@@ -176,24 +174,41 @@ def build_job_text(job_title: str, job_description: str, required_skills: Option
 
 def build_project_text(
     title: str,
-    problem_statement: str,
-    solution_delivered: str,
-    measurable_outcome: str,
+    role: Optional[str] = None,
+    project_description: Optional[str] = None,
+    skills: Optional[List[str]] = None,
+    project_overview: Optional[str] = None,
+    related_builds: Optional[str] = None,
+    problem_statement: Optional[str] = None,
+    solution_delivered: Optional[str] = None,
+    measurable_outcome: Optional[str] = None,
     tech_stack: Optional[List[str]] = None,
-    client_industry: Optional[str] = None
+    client_industry: Optional[str] = None,
+    achievements: Optional[List[Any]] = None,
+    **kwargs
 ) -> str:
     """
-    Builds rich semantic text representation of an individual case study/portfolio project.
+    Builds clean semantic text representation of an individual portfolio project,
+    incorporating project title, role, description, skills, overview, and related builds.
     """
-    sections = [
-        f"Project Title: {title}",
-        f"Client Industry: {client_industry or 'General'}",
-        f"Problem Solved: {problem_statement}",
-        f"Solution Built: {solution_delivered}",
-        f"Measurable Outcome: {measurable_outcome}",
-    ]
-    if tech_stack:
-        sections.append(f"Technologies: {', '.join(tech_stack)}")
+    sections = [f"Project Title: {title}"]
+    if role:
+        sections.append(f"My Role: {role}")
+    desc = project_description or solution_delivered or problem_statement or ""
+    if desc:
+        sections.append(f"Project Description: {desc}")
+    if skills:
+        sections.append(f"Skills and Deliverables: {', '.join(skills)}")
+    if project_overview:
+        sections.append(f"Project Overview: {project_overview}")
+    if related_builds:
+        sections.append(f"Related Builds & Tools: {related_builds}")
+    elif tech_stack:
+        sections.append(f"Related Builds & Tools: {', '.join(tech_stack)}")
+    if measurable_outcome:
+        sections.append(f"Outcome: {measurable_outcome}")
+    if client_industry:
+        sections.append(f"Industry: {client_industry}")
     return "\n".join(sections)
 
 
