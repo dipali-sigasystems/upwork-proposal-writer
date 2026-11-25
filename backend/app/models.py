@@ -149,7 +149,7 @@ class PortfolioProjectCreate(BaseModel):
             raise ValueError("Project description cannot exceed 5000 characters.")
         return cleaned
 
-    @field_validator("skills")
+    @field_validator("skills", check_fields=False)
     @classmethod
     def validate_skills(cls, v: List[str]) -> List[str]:
         cleaned_skills = []
@@ -198,44 +198,49 @@ class PortfolioProjectUpdate(BaseModel):
     project_description: Optional[str] = Field(default=None, max_length=5000)
     skills: Optional[List[str]] = None
     project_overview: Optional[str] = Field(default=None, max_length=5000)
-    related_builds: Optional[str] = Field(default=None, max_length=1000)
-    live_url: Optional[str] = Field(default=None, max_length=500)
 
-    @field_validator("title")
-    @classmethod
-    def validate_title(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if len(cleaned) < 3:
-            raise ValueError("Project title must be at least 3 characters long.")
-        if len(cleaned) > 200:
-            raise ValueError("Project title cannot exceed 200 characters.")
-        return cleaned
+# ---- Suitability Evaluation Models ----
+from enum import Enum
 
-    @field_validator("role")
-    @classmethod
-    def validate_role(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if len(cleaned) > 120:
-            raise ValueError("Role cannot exceed 120 characters.")
-        return cleaned
+class SuitabilityVerdict(str, Enum):
+    """Verdict categories based on overall suitability score."""
+    HIGH = "High"
+    MEDIUM = "Medium"
+    LOW = "Low"
 
-    @field_validator("project_description")
-    @classmethod
-    def validate_project_description(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if len(cleaned) < 10:
-            raise ValueError("Project description must be at least 10 characters long.")
-        if len(cleaned) > 5000:
-            raise ValueError("Project description cannot exceed 5000 characters.")
-        return cleaned
+class BudgetEvaluation(BaseModel):
+    """Result of budget compatibility analysis."""
+    compatible: bool
+    note: Optional[str] = None
+    score: float = Field(ge=0, le=100)
 
-    @field_validator("skills")
+class SkillsMatrix(BaseModel):
+    """Coverage of required skills by the freelancer, with optional breakdown of score components."""
+    required: List[str]
+    matched: List[str]
+    coverage_percent: float = Field(ge=0, le=100)
+    # Optional detailed breakdown of how the overall match score was computed
+    breakdown: Optional[Dict[str, float]] = Field(default=None, description="Breakdown of score components (e.g., similarity, skills_match, portfolio)")
+
+class RiskSignal(BaseModel):
+    """Detected risk flags for a client or job posting."""
+    flag: str
+    description: Optional[str] = None
+
+class SuitabilityEvaluation(BaseModel):
+    """Aggregated suitability evaluation for a freelancer match."""
+    verdict: SuitabilityVerdict = Field(..., description="Overall suitability verdict")
+    budget: BudgetEvaluation = Field(..., description="Budget compatibility evaluation")
+    skills_matrix: SkillsMatrix = Field(..., description="Skills coverage matrix")
+    risk_signals: List[RiskSignal] = Field(default_factory=list, description="Detected client risk flags")
+    availability_status: Optional[str] = Field(default=None, description="Availability status string")
+    # optional list of skills for any extra processing
+    skills: Optional[List[str]] = Field(default=None, description="Additional freelancer skills list")
+
+    """Aggregated suitability evaluation for a freelancer match."""
+
+
+    @field_validator("skills", check_fields=False)
     @classmethod
     def validate_skills(cls, v: Optional[List[str]]) -> Optional[List[str]]:
         if v is None:
@@ -247,41 +252,36 @@ class PortfolioProjectUpdate(BaseModel):
                 cleaned_skills.append(item[:80])
         return cleaned_skills[:30]
 
-    @field_validator("project_overview")
-    @classmethod
-    def validate_project_overview(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if len(cleaned) > 5000:
-            raise ValueError("Project overview cannot exceed 5000 characters.")
-        return cleaned
 
-    @field_validator("related_builds")
-    @classmethod
-    def validate_related_builds(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if len(cleaned) > 1000:
-            raise ValueError("Related builds cannot exceed 1000 characters.")
-        return cleaned
 
-    @field_validator("live_url")
-    @classmethod
-    def validate_live_url(cls, v: Optional[str]) -> Optional[str]:
-        if not v:
-            return ""
-        cleaned = v.strip()
-        if cleaned:
-            if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
-                cleaned = "https://" + cleaned
-            if len(cleaned) > 500:
-                raise ValueError("URL cannot exceed 500 characters.")
-        return cleaned
+
+
 
 
 class PortfolioProjectResponse(PortfolioProjectCreate):
+    """Schema for returning a portfolio project. Optional fields accept missing or empty values."""
+    id: str = Field(..., description="Unique portfolio project UUID")
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    similarity: Optional[float] = None
+    # make description optional to avoid missing errors
+    project_description: Optional[str] = Field(default=None, description="Full project description")
+
+    @field_validator("created_at", "updated_at", mode="before")
+    @classmethod
+    def empty_str_to_none(cls, v: Any) -> Optional[datetime]:
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @field_validator("project_description", mode="before")
+    @classmethod
+    def desc_default(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
     """Schema for returning a portfolio project."""
     id: str = Field(..., description="Unique portfolio project UUID")
     created_at: Optional[datetime] = None
@@ -305,6 +305,7 @@ class ProfileMatchResult(BaseModel):
     match_reasons: List[str] = Field(default_factory=list)
     portfolio_similarity: Optional[float] = Field(default=None, description="Best matching portfolio project similarity %")
     top_project: Optional[Dict[str, Any]] = Field(default=None, description="Highest matching project proof")
+    skills_matrix: Optional[SkillsMatrix] = Field(default=None, description="Skills coverage matrix")
 
 
 class MatchResponse(BaseModel):

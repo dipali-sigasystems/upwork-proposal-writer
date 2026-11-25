@@ -135,13 +135,65 @@ def match_job_requirements(job_input: JobRequirementInput) -> MatchResponse:
             except Exception as e:
                 logger.warning(f"Could not retrieve portfolio match for profile {profile_id}: {e}")
 
+            # Evaluate budget compatibility
+            budget_eval = None
+            if budget := job_input.budget_or_rate:
+                # Normalize budget string
+                b = budget.replace('$', '').replace(',', '').lower()
+                if 'hr' in b or '/hr' in b:
+                    # Hourly budget
+                    try:
+                        rate = float(''.join(ch for ch in b if (ch.isdigit() or ch == '.')))
+                        compatible = p.hourly_rate <= rate if p.hourly_rate else False
+                        note = f"Hourly rate ${p.hourly_rate}/hr fits client budget ${rate}/hr" if compatible else f"Hourly rate ${p.hourly_rate}/hr exceeds client budget ${rate}/hr"
+                    except ValueError:
+                        compatible = False
+                        note = "Unable to parse hourly budget"
+                elif 'fixed' in b or 'total' in b:
+                    # Fixed price budget – simple heuristic: assume 10 hours workload
+                    try:
+                        amount = float(''.join(ch for ch in b if (ch.isdigit() or ch == '.')))
+                        estimated_cost = (p.hourly_rate or 0) * 10
+                        compatible = estimated_cost <= amount
+                        note = f"Estimated ${estimated_cost:.0f} fits fixed budget ${amount}" if compatible else f"Estimated ${estimated_cost:.0f} exceeds fixed budget ${amount}"
+                    except ValueError:
+                        compatible = False
+                        note = "Unable to parse fixed budget"
+                else:
+                    compatible = False
+                    note = "Unrecognized budget format"
+                budget_eval = {
+                    "compatible": compatible,
+                    "note": note,
+                    "budget_input": budget,
+                }
+            # Build skills coverage matrix
+            required_skills_list = job_input.required_skills
+            matched_skills_list = matched_skills
+            skill_match_pct = 0.0
+            if required_skills_list:
+                skill_match_pct = round(len(matched_skills_list) / len(required_skills_list) * 100.0, 2)
+            # Build breakdown of score components
+            breakdown = {
+                "semantic_similarity": sim_pct,
+                "skill_match_percent": skill_match_pct,
+                "portfolio_similarity": portfolio_sim_pct or 0.0,
+                "budget_compatible": budget_eval["compatible"] if budget_eval else None,
+            }
+            skills_matrix_obj = {
+                "required": required_skills_list,
+                "matched": matched_skills_list,
+                "coverage_percent": skill_match_pct,
+                "breakdown": breakdown,
+            }
             match_results.append(ProfileMatchResult(
                 profile=profile_obj,
                 similarity_percentage=sim_pct,
                 matched_skills=matched_skills,
                 match_reasons=reasons,
                 portfolio_similarity=portfolio_sim_pct,
-                top_project=top_project
+                top_project=top_project,
+                skills_matrix=skills_matrix_obj
             ))
 
         return MatchResponse(
