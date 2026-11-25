@@ -254,10 +254,15 @@ export default function MatcherPage() {
                         <div className="bg-orange-50/80 border border-orange-200/90 rounded-xl p-3 text-xs space-y-1">
                           <div className="flex items-center gap-1.5 font-bold text-orange-950">
                             <span className="w-2 h-2 rounded-full bg-orange-500" />
-                            <span>Verified Case Study: {match.top_project.title}</span>
+                            <span>Verified Project: {match.top_project.title}</span>
+                            {match.top_project.role && (
+                              <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                                {match.top_project.role}
+                              </span>
+                            )}
                           </div>
-                          <p className="text-slate-600 pl-3.5 leading-relaxed">
-                            <span className="font-semibold text-slate-800">Result:</span> {match.top_project.measurable_outcome}
+                          <p className="text-slate-600 pl-3.5 leading-relaxed line-clamp-2">
+                            {match.top_project.project_description || match.top_project.project_overview || match.top_project.measurable_outcome}
                           </p>
                         </div>
                       )}

@@ -1094,15 +1094,6 @@ function AddCaseStudyModal({ profileId, profileName, project, onClose, onSuccess
         project_overview: form.project_overview.trim(),
         related_builds: form.related_builds.trim(),
         live_url: formattedUrl,
-        // Support matcher and search fallbacks seamlessly
-        problem_statement: form.project_description.trim(),
-        solution_delivered: form.project_overview.trim() || form.project_description.trim(),
-        tech_stack: form.related_builds ? form.related_builds.split(/[,·]/).map((s) => s.trim()).filter(Boolean) : [],
-        measurable_outcome: '',
-        achievements: [],
-        client_industry: '',
-        project_type: '',
-        github_url: '',
       }
 
       if (isEditing) {

@@ -102,25 +102,12 @@ def generate_heuristic_proposal(
     if matched_projects and len(matched_projects) > 0:
         top_p = matched_projects[0]
         top_project_title = top_p.get("title", "a similar project")
-        top_project_metric = top_p.get("measurable_outcome", "")
-        top_project_desc = top_p.get("solution_delivered", top_p.get("problem_statement", ""))
-        skills_list = top_p.get("skills") or top_p.get("tech_stack") or []
+        top_project_desc = top_p.get("project_description") or top_p.get("project_overview") or ""
+        skills_list = top_p.get("skills") or []
         if skills_list:
             top_project_skills = ", ".join(skills_list[:3])
-        ach_list = top_p.get("achievements") or []
-        if ach_list:
-            ach_items = []
-            for a in ach_list:
-                if isinstance(a, dict) and a.get("metric") and a.get("value"):
-                    ach_items.append(f"{a['metric']}: {a['value']}")
-                elif hasattr(a, "metric"):
-                    ach_items.append(f"{a.metric}: {a.value}")
-            if ach_items:
-                top_project_achievements = ach_items
         if top_p.get("live_url"):
-            top_project_links.append(f"Demo: {top_p['live_url']}")
-        if top_p.get("github_url"):
-            top_project_links.append(f"GitHub: {top_p['github_url']}")
+            top_project_links.append(f"Link: {top_p['live_url']}")
     elif profile.portfolio_items and len(profile.portfolio_items) > 0:
         top_project = profile.portfolio_items[0]
         top_project_title = top_project.get("title", "a similar project")
@@ -134,7 +121,7 @@ def generate_heuristic_proposal(
         top_project_desc = bullets[0] if bullets else emp.get("description", "")
 
     agency_name = getattr(profile, "agency", "SiGa Systems") or "SiGa Systems"
-    hook = _generate_format_hook(fmt, request.job_title, skills_sample, top_project_title, top_project_metric, agency_name)
+    hook = _generate_format_hook(fmt, request.job_title, skills_sample, top_project_title, top_project_desc[:120], agency_name)
 
     # Build format-specific body
     body_paragraphs: List[str] = [hook]
@@ -323,9 +310,11 @@ def generate_upwork_proposal(
             for p in matched_projects:
                 case_study_context += (
                     f"- Project: '{p.get('title')}'\n"
-                    f"  Problem: {p.get('problem_statement')}\n"
-                    f"  Solution: {p.get('solution_delivered')}\n"
-                    f"  Measurable Outcome: {p.get('measurable_outcome')}\n"
+                    f"  Role: {p.get('role', 'N/A')}\n"
+                    f"  Description: {p.get('project_description', '')}\n"
+                    f"  Skills: {', '.join(p.get('skills', []))}\n"
+                    f"  Overview: {p.get('project_overview', '')}\n"
+                    f"  Related Builds: {p.get('related_builds', '')}\n"
                 )
 
         profile_context = (

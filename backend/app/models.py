@@ -111,25 +111,15 @@ class AchievementItem(BaseModel):
 
 
 class PortfolioProjectCreate(BaseModel):
-    """Clean schema for creating a portfolio project matching native Upwork fields with strict validation."""
+    """Clean schema for creating a portfolio project matching exact native Upwork fields with strict validation."""
     profile_id: str = Field(..., description="UUID of the parent freelancer profile")
     title: str = Field(..., min_length=3, max_length=200, description="Project title")
     role: Optional[str] = Field(default="", max_length=120, description="Freelancer role (e.g. N8N Expert for AI Automation)")
-    project_description: Optional[str] = Field(default="", max_length=5000, description="Full project description")
+    project_description: str = Field(..., min_length=10, max_length=5000, description="Full project description")
     skills: List[str] = Field(default_factory=list, description="Skills and deliverables")
     project_overview: Optional[str] = Field(default="", max_length=5000, description="Detailed project overview")
     related_builds: Optional[str] = Field(default="", max_length=1000, description="Related builds & tools (e.g. ChatGPT, Claude, Airtable, Zapier)")
     live_url: Optional[str] = Field(default="", max_length=500, description="Project link or demo URL")
-
-    # Optional fields for backward compatibility
-    client_industry: Optional[str] = Field(default="")
-    project_type: Optional[str] = Field(default="")
-    problem_statement: Optional[str] = Field(default="")
-    solution_delivered: Optional[str] = Field(default="")
-    tech_stack: List[str] = Field(default_factory=list)
-    measurable_outcome: Optional[str] = Field(default="")
-    achievements: List[AchievementItem] = Field(default_factory=list)
-    github_url: Optional[str] = Field(default="")
 
     @field_validator("title")
     @classmethod
@@ -151,9 +141,9 @@ class PortfolioProjectCreate(BaseModel):
 
     @field_validator("project_description")
     @classmethod
-    def validate_project_description(cls, v: Optional[str]) -> str:
+    def validate_project_description(cls, v: str) -> str:
         cleaned = v.strip() if v else ""
-        if cleaned and len(cleaned) < 10:
+        if len(cleaned) < 10:
             raise ValueError("Project description must be at least 10 characters long.")
         if len(cleaned) > 5000:
             raise ValueError("Project description cannot exceed 5000 characters.")
@@ -211,16 +201,6 @@ class PortfolioProjectUpdate(BaseModel):
     related_builds: Optional[str] = Field(default=None, max_length=1000)
     live_url: Optional[str] = Field(default=None, max_length=500)
 
-    # Optional fields for backward compatibility
-    client_industry: Optional[str] = None
-    project_type: Optional[str] = None
-    problem_statement: Optional[str] = None
-    solution_delivered: Optional[str] = None
-    tech_stack: Optional[List[str]] = None
-    measurable_outcome: Optional[str] = None
-    achievements: Optional[List[AchievementItem]] = None
-    github_url: Optional[str] = None
-
     @field_validator("title")
     @classmethod
     def validate_title(cls, v: Optional[str]) -> Optional[str]:
@@ -249,7 +229,7 @@ class PortfolioProjectUpdate(BaseModel):
         if v is None:
             return None
         cleaned = v.strip()
-        if cleaned and len(cleaned) < 10:
+        if len(cleaned) < 10:
             raise ValueError("Project description must be at least 10 characters long.")
         if len(cleaned) > 5000:
             raise ValueError("Project description cannot exceed 5000 characters.")

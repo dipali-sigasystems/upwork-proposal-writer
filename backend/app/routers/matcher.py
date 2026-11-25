@@ -123,12 +123,15 @@ def match_job_requirements(job_input: JobRequirementInput) -> MatchResponse:
                     top_project = {
                         "id": str(top_p.get("id")),
                         "title": top_p.get("title"),
-                        "measurable_outcome": top_p.get("measurable_outcome"),
-                        "problem_statement": top_p.get("problem_statement"),
-                        "tech_stack": top_p.get("tech_stack", [])
+                        "role": top_p.get("role", ""),
+                        "project_description": top_p.get("project_description", ""),
+                        "skills": top_p.get("skills", []),
+                        "project_overview": top_p.get("project_overview", ""),
+                        "related_builds": top_p.get("related_builds", ""),
+                        "live_url": top_p.get("live_url", ""),
+                        "measurable_outcome": top_p.get("project_description", "")
                     }
-                    if top_p.get("measurable_outcome"):
-                        reasons.append(f"Case Study Proof: {top_p.get('title')} ({top_p.get('measurable_outcome')})")
+                    reasons.append(f"Matching Case Study: {top_p.get('title')} ({portfolio_sim_pct}% match)")
             except Exception as e:
                 logger.warning(f"Could not retrieve portfolio match for profile {profile_id}: {e}")
 

@@ -404,17 +404,12 @@ def create_portfolio_project(project_data: Dict[str, Any], embedding: List[float
         "id": project_id,
         "profile_id": project_data["profile_id"],
         "title": project_data["title"],
-        "client_industry": project_data.get("client_industry", ""),
         "role": project_data.get("role", ""),
-        "project_type": project_data.get("project_type", ""),
-        "problem_statement": project_data["problem_statement"],
-        "solution_delivered": project_data["solution_delivered"],
+        "project_description": project_data.get("project_description", ""),
         "skills": project_data.get("skills", []),
-        "tech_stack": project_data.get("tech_stack", []),
-        "measurable_outcome": project_data.get("measurable_outcome", ""),
-        "achievements": project_data.get("achievements", []),
+        "project_overview": project_data.get("project_overview", ""),
+        "related_builds": project_data.get("related_builds", ""),
         "live_url": project_data.get("live_url", ""),
-        "github_url": project_data.get("github_url", ""),
         "embedding": embedding,
         "created_at": now_iso,
         "updated_at": now_iso
@@ -479,6 +474,13 @@ def update_portfolio_project(
     updated_record["updated_at"] = now_iso
     if new_embedding is not None:
         updated_record["embedding"] = new_embedding
+
+    allowed_keys = {
+        "id", "profile_id", "title", "role", "project_description",
+        "skills", "project_overview", "related_builds", "live_url",
+        "embedding", "created_at", "updated_at"
+    }
+    updated_record = {k: v for k, v in updated_record.items() if k in allowed_keys}
 
     _local_portfolio_cache[project_id] = updated_record
     _save_portfolio_cache_to_disk()

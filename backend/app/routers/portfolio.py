@@ -60,20 +60,15 @@ def get_single_project(project_id: str) -> PortfolioProjectResponse:
     "",
     response_model=PortfolioProjectResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a new case study with 384d vector embedding"
+    summary="Create a new portfolio project with 384d vector embedding"
 )
 def add_portfolio_project(project: PortfolioProjectCreate) -> PortfolioProjectResponse:
-    """Creates a case study and automatically computes its 384d vector embedding."""
+    """Creates a portfolio project and automatically computes its 384d vector embedding."""
     try:
-        achievements_data = [
-            a.dict() if hasattr(a, "dict") else a for a in (project.achievements or [])
-        ]
-        # Build semantic text representation for vectorization
         proj_dict = project.dict()
-        proj_dict["achievements"] = achievements_data
         text = embedding_service.build_project_text(**proj_dict)
         embedding = embedding_service.generate_embedding(text)
-        created = supabase_service.create_portfolio_project(project.dict(), embedding)
+        created = supabase_service.create_portfolio_project(proj_dict, embedding)
         return PortfolioProjectResponse(**created)
     except Exception as e:
         logger.error(f"Error creating portfolio project: {e}")
@@ -89,7 +84,7 @@ def add_portfolio_project(project: PortfolioProjectCreate) -> PortfolioProjectRe
     summary="Update an existing portfolio project"
 )
 def update_project(project_id: str, updates: PortfolioProjectUpdate) -> PortfolioProjectResponse:
-    """Updates an existing case study and re-generates its 384d vector embedding."""
+    """Updates an existing portfolio project and re-generates its 384d vector embedding."""
     existing = supabase_service.get_portfolio_project_by_id(project_id)
     if not existing:
         raise HTTPException(
@@ -100,11 +95,6 @@ def update_project(project_id: str, updates: PortfolioProjectUpdate) -> Portfoli
     try:
         update_dict = updates.dict(exclude_unset=True)
         merged = {**existing, **update_dict}
-
-        achievements_data = [
-            a.dict() if hasattr(a, "dict") else a for a in (merged.get("achievements") or [])
-        ]
-        merged["achievements"] = achievements_data
         # Re-compute vector embedding with updated attributes
         text = embedding_service.build_project_text(**merged)
         new_embedding = embedding_service.generate_embedding(text)
