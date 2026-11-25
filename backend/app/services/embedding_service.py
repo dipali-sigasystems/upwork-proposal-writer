@@ -7,8 +7,13 @@ to the Hugging Face serverless Inference API.
 """
 
 from typing import List, Optional, Any, Dict
-import numpy as np
+import math
 import logging
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
 from app.config import settings
 from app.models import ProfileBase
 
@@ -179,36 +184,23 @@ def build_project_text(
     skills: Optional[List[str]] = None,
     project_overview: Optional[str] = None,
     related_builds: Optional[str] = None,
-    problem_statement: Optional[str] = None,
-    solution_delivered: Optional[str] = None,
-    measurable_outcome: Optional[str] = None,
-    tech_stack: Optional[List[str]] = None,
-    client_industry: Optional[str] = None,
-    achievements: Optional[List[Any]] = None,
     **kwargs
 ) -> str:
     """
     Builds clean semantic text representation of an individual portfolio project,
-    incorporating project title, role, description, skills, overview, and related builds.
+    incorporating project title, role, project description, skills, overview, and related builds.
     """
     sections = [f"Project Title: {title}"]
     if role:
         sections.append(f"My Role: {role}")
-    desc = project_description or solution_delivered or problem_statement or ""
-    if desc:
-        sections.append(f"Project Description: {desc}")
+    if project_description:
+        sections.append(f"Project Description: {project_description}")
     if skills:
         sections.append(f"Skills and Deliverables: {', '.join(skills)}")
     if project_overview:
         sections.append(f"Project Overview: {project_overview}")
     if related_builds:
         sections.append(f"Related Builds & Tools: {related_builds}")
-    elif tech_stack:
-        sections.append(f"Related Builds & Tools: {', '.join(tech_stack)}")
-    if measurable_outcome:
-        sections.append(f"Outcome: {measurable_outcome}")
-    if client_industry:
-        sections.append(f"Industry: {client_industry}")
     return "\n".join(sections)
 
 
@@ -226,13 +218,19 @@ def calculate_cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
 
-    a = np.asarray(vec_a, dtype=np.float32)
-    b = np.asarray(vec_b, dtype=np.float32)
+    if np is not None:
+        a = np.asarray(vec_a, dtype=np.float32)
+        b = np.asarray(vec_b, dtype=np.float32)
+        norm_a = np.linalg.norm(a)
+        norm_b = np.linalg.norm(b)
+        if norm_a == 0.0 or norm_b == 0.0:
+            return 0.0
+        return float(np.dot(a, b) / (norm_a * norm_b))
 
-    norm_a = np.linalg.norm(a)
-    norm_b = np.linalg.norm(b)
-
+    # Pure Python math fallback (zero dependency)
+    dot = sum(x * y for x, y in zip(vec_a, vec_b))
+    norm_a = math.sqrt(sum(x * x for x in vec_a))
+    norm_b = math.sqrt(sum(y * y for y in vec_b))
     if norm_a == 0.0 or norm_b == 0.0:
         return 0.0
-
-    return float(np.dot(a, b) / (norm_a * norm_b))
+    return float(dot / (norm_a * norm_b))
