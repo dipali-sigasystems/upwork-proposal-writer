@@ -34,6 +34,7 @@ export default function MatcherPage() {
 
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState(null)
+  const [matrixData, setMatrixData] = useState(null)
 
   const handleApplySample = (sample) => {
     setJobTitle(sample.title)
@@ -185,9 +186,7 @@ export default function MatcherPage() {
       {results && (
         <div className="space-y-4 pt-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">
-              Best Matching Team Members ({results.length})
-            </h2>
+            <h2 className="text-lg font-bold text-slate-900">Best Matching Team Members ({results.length})</h2>
             <span className="text-xs text-slate-500">
               Ranked by skill and experience fit
             </span>
@@ -203,7 +202,6 @@ export default function MatcherPage() {
               {results.map((match, idx) => {
                 const p = match.profile
                 const score = Math.round(match.similarity_percentage)
-
                 return (
                   <div key={p.id} className="card-hover flex flex-col md:flex-row md:items-center justify-between gap-5 p-6">
                     <div className="space-y-2 flex-1">
@@ -302,6 +300,20 @@ export default function MatcherPage() {
                         <span>Write Proposal</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
+
+                      {/* Show Skills Matrix button */}
+                      {match.skills_matrix && (
+                        <button
+                          onClick={() => setMatrixData({
+                            ...match.skills_matrix,
+                            similarity: score,
+                            portfolio_similarity: match.portfolio_similarity,
+                          })}
+                          className="btn-primary py-2 px-4 text-xs font-bold"
+                        >
+                          Show Skills Matrix
+                        </button>
+                      )}
                     </div>
                   </div>
                 )
@@ -310,6 +322,55 @@ export default function MatcherPage() {
           )}
         </div>
       )}
+
+            {/* Skills Matrix Modal */}
+            {matrixData && (
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white rounded-lg shadow-lg p-6 w-96">
+                  <h3 className="text-lg font-bold mb-4">Skills Coverage Matrix</h3>
+                  <table className="w-full text-sm">
+                    <tbody>
+                      <tr>
+                        <td className="font-medium">Required</td>
+                        <td>{matrixData.required?.join(', ')}</td>
+                      </tr>
+                      <tr>
+                        <td className="font-medium">Matched</td>
+                        <td>{matrixData.matched?.join(', ')}</td>
+                      </tr>
+                      <tr>
+                        <td className="font-medium">Coverage %</td>
+                        <td>{matrixData.coverage_percent}%</td>
+                      </tr>
+                      {matrixData.breakdown && (
+                        <>
+                          <tr>
+                            <td className="font-medium" colSpan={2}>Score Breakdown</td>
+                          </tr>
+                          <tr>
+                            <td className="font-medium">Semantic Similarity</td>
+                            <td>{matrixData.breakdown.semantic_similarity}%</td>
+                          </tr>
+                          <tr>
+                            <td className="font-medium">Skill Match %</td>
+                            <td>{matrixData.breakdown.skill_match_percent}%</td>
+                          </tr>
+                          <tr>
+                            <td className="font-medium">Portfolio Similarity</td>
+                            <td>{matrixData.breakdown.portfolio_similarity}%</td>
+                          </tr>
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                  <div className="mt-4 text-right">
+                    <button onClick={() => setMatrixData(null)} className="btn-primary px-3 py-1 text-xs">
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
     </div>
   )
 }
