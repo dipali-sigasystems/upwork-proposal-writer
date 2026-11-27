@@ -99,20 +99,26 @@ export default function ProposalPage() {
   // Automatically trigger proposal generation if state came from Match page
   useEffect(() => {
     if (location.state?.selectedProfile?.id && location.state?.job?.description) {
-      handleGenerate(location.state.selectedProfile.id, 'problem_solution')
+      handleGenerate(
+        location.state.selectedProfile.id,
+        'problem_solution',
+        location.state.job.title || '',
+        location.state.job.description || ''
+      )
     }
   }, [location.state])
 
-  const handleGenerate = async (targetProfileId, targetFormat) => {
+  const handleGenerate = async (targetProfileId, targetFormat, overrideTitle, overrideDesc) => {
     const profId = targetProfileId || selectedProfileId
     const fmt = targetFormat || proposalFormat
+    const titleVal = overrideTitle !== undefined ? overrideTitle : jobTitle
+    const descVal = overrideDesc !== undefined ? overrideDesc : jobDescription
 
     if (!profId) {
       toast.error('Please choose a freelancer')
       return
     }
-    if (!jobTitle.trim() || !jobDescription.trim()) {
-      toast.error('Please enter the job title and description')
+    if (!titleVal.trim() || !descVal.trim()) {
       return
     }
 
@@ -127,8 +133,8 @@ export default function ProposalPage() {
 
       const { data } = await generateProposal({
         profile_id: profId,
-        job_title: jobTitle,
-        job_description: jobDescription,
+        job_title: titleVal,
+        job_description: descVal,
         screening_questions: questionsList,
         proposal_format: fmt,
         tone: 'confident',

@@ -20,8 +20,10 @@ from app.models import (
     ProposalGenerateRequest,
     ProposalGenerateResponse,
     ScreeningAnswer,
-    ProfileBase
+    ProfileBase,
+    ConfidenceAssessment,
 )
+from app.services.evaluation_service import assess_proposal_confidence, evaluate_freelancer
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +82,8 @@ def _generate_format_hook(
 def generate_heuristic_proposal(
     request: ProposalGenerateRequest,
     profile: ProfileBase,
-    matched_projects: Optional[List[Dict[str, Any]]] = None
+    matched_projects: Optional[List[Dict[str, Any]]] = None,
+    portfolio_projects: Optional[List[Dict[str, Any]]] = None,
 ) -> ProposalGenerateResponse:
     """
     Creates a tailored Upwork proposal according to one of the 6 distinct proposal formats.
@@ -258,6 +261,29 @@ def generate_heuristic_proposal(
                 ans = f"Yes, definitely. With hands-on experience across {skills_sample}, I prioritize clean error boundaries, reliability, and clear communication throughout."
             screening_answers.append(ScreeningAnswer(question=q_clean, answer=ans))
 
+    # Compute Confidence Assessment & Decision Card
+    confidence_data = None
+    try:
+        profile_dict = profile.model_dump() if hasattr(profile, "model_dump") else profile.dict()
+        job_input_dict = {
+            "job_title": request.job_title,
+            "job_description": request.job_description,
+            "screening_questions": request.screening_questions,
+            "budget_or_rate": request.budget_or_rate,
+            "deadline": request.deadline,
+            "required_skills": request.required_skills,
+        }
+        assessment_raw = assess_proposal_confidence(
+            evaluation=None,
+            proposal_text=proposal_text,
+            profile=profile_dict,
+            job_input=job_input_dict,
+            portfolio_projects=portfolio_projects,
+        )
+        confidence_data = ConfidenceAssessment(**assessment_raw)
+    except Exception as conf_err:
+        logger.warning(f"Failed to generate confidence assessment: {conf_err}")
+
     return ProposalGenerateResponse(
         proposal_format=fmt,
         proposal=proposal_text,
@@ -266,13 +292,15 @@ def generate_heuristic_proposal(
         call_to_action="Would you be open to a quick 10-minute chat this week?",
         screening_answers=screening_answers,
         cited_projects=matched_projects,
-        model_used="Heuristic Copywriting Engine (Multi-Format)"
+        model_used="Heuristic Copywriting Engine (Multi-Format)",
+        confidence_assessment=confidence_data,
     )
 
 
 def generate_upwork_proposal(
     request: ProposalGenerateRequest,
-    profile: ProfileBase
+    profile: ProfileBase,
+    portfolio_projects: Optional[List[Dict[str, Any]]] = None,
 ) -> ProposalGenerateResponse:
     """
     Generates a natural Upwork proposal using the Hugging Face Free Inference API,
@@ -294,7 +322,7 @@ def generate_upwork_proposal(
 
     if not settings.HF_TOKEN:
         logger.info("HF_TOKEN not set; utilizing multi-format heuristic proposal engine.")
-        return generate_heuristic_proposal(request, profile, matched_projects)
+        return generate_heuristic_proposal(request, profile, matched_projects, portfolio_projects)
 
     try:
         from huggingface_hub import InferenceClient
@@ -370,30 +398,61 @@ def generate_upwork_proposal(
 
         raw_output = response.choices[0].message.content or ""
 
+        proposal_candidate_text = raw_output
+
         # Extract JSON using regular expressions
         json_match = re.search(r"\{.*\}", raw_output, re.DOTALL)
+        data = {}
         if json_match:
             try:
                 data = json.loads(json_match.group(0))
-                answers = [
-                    ScreeningAnswer(
-                        question=str(item.get("question", "")),
-                        answer=str(item.get("answer", ""))
-                    )
-                    for item in data.get("screening_answers", [])
-                ]
-                return ProposalGenerateResponse(
-                    proposal_format=fmt,
-                    proposal=data.get("proposal", raw_output),
-                    hook=data.get("hook", ""),
-                    solution_summary=f"AI-synthesized custom {fmt} proposal",
-                    call_to_action="Friendly discovery call pitch included in proposal.",
-                    screening_answers=answers,
-                    cited_projects=matched_projects,
-                    model_used=settings.HF_GENERATION_MODEL
-                )
+                if isinstance(data, dict) and data.get("proposal"):
+                    proposal_candidate_text = data.get("proposal")
             except Exception as parse_err:
                 logger.warning(f"Failed to parse LLM JSON response: {parse_err}")
+
+        # Compute Confidence Assessment & Decision Card for LLM generated proposal
+        confidence_data = None
+        try:
+            profile_dict = profile.model_dump() if hasattr(profile, "model_dump") else profile.dict()
+            job_input_dict = {
+                "job_title": request.job_title,
+                "job_description": request.job_description,
+                "screening_questions": request.screening_questions,
+                "budget_or_rate": request.budget_or_rate,
+                "deadline": request.deadline,
+                "required_skills": request.required_skills,
+            }
+            assessment_raw = assess_proposal_confidence(
+                evaluation=None,
+                proposal_text=proposal_candidate_text,
+                profile=profile_dict,
+                job_input=job_input_dict,
+                portfolio_projects=portfolio_projects,
+            )
+            confidence_data = ConfidenceAssessment(**assessment_raw)
+        except Exception as conf_err:
+            logger.warning(f"Failed to generate confidence assessment: {conf_err}")
+
+        if data and isinstance(data, dict):
+            answers = [
+                ScreeningAnswer(
+                    question=str(item.get("question", "")),
+                    answer=str(item.get("answer", ""))
+                )
+                for item in data.get("screening_answers", [])
+            ]
+            return ProposalGenerateResponse(
+                proposal_format=fmt,
+                proposal=data.get("proposal", raw_output),
+                hook=data.get("hook", ""),
+                solution_summary=f"AI-synthesized custom {fmt} proposal",
+                call_to_action="Friendly discovery call pitch included in proposal.",
+                screening_answers=answers,
+                cited_projects=matched_projects,
+                model_used=settings.HF_GENERATION_MODEL,
+                confidence_assessment=confidence_data,
+            )
 
         # Fallback to plain text if JSON formatting failed
         return ProposalGenerateResponse(
@@ -402,9 +461,10 @@ def generate_upwork_proposal(
             hook=raw_output.split("\n")[0] if raw_output else "",
             screening_answers=[],
             cited_projects=matched_projects,
-            model_used=settings.HF_GENERATION_MODEL
+            model_used=settings.HF_GENERATION_MODEL,
+            confidence_assessment=confidence_data,
         )
 
     except Exception as e:
         logger.error(f"Hugging Face proposal inference error: {e}. Falling back to multi-format heuristic engine.")
-        return generate_heuristic_proposal(request, profile, matched_projects)
+        return generate_heuristic_proposal(request, profile, matched_projects, portfolio_projects)

@@ -213,6 +213,7 @@ export default function ProfilesPage() {
           >
             <Plus className="w-3.5 h-3.5" /> Add Manually
           </button>
+
         </div>
       </div>
 
@@ -272,11 +273,10 @@ export default function ProfilesPage() {
                   <button
                     key={sk}
                     onClick={() => setSelectedSkillFilter(isActive ? '' : sk)}
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium transition-all ${
-                      isActive
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium transition-all ${isActive
                         ? 'bg-orange-500 text-white font-semibold'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
+                      }`}
                   >
                     {sk}
                   </button>
@@ -339,7 +339,7 @@ export default function ProfilesPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-bold text-slate-900 text-base">{p.name}</h3>
-                        
+
                         {/* Availability Status Badge */}
                         <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold border px-2 py-0.5 rounded-full ${statusInfo.badgeClass}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
@@ -363,7 +363,7 @@ export default function ProfilesPage() {
                       </div>
 
                       <p className="text-xs text-slate-500 font-medium">{p.title}</p>
-                      
+
                       <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
                         {p.hourly_rate > 0 && (
                           <span className="font-semibold text-slate-800">${p.hourly_rate}/hr</span>
@@ -752,10 +752,10 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
   const handleUpdate = async (e) => {
     e.preventDefault()
     const newErrors = {}
-    ;['name', 'title', 'hourly_rate', 'bio'].forEach(f => {
-      const err = validateField(f, form[f])
-      if (err) newErrors[f] = err
-    })
+      ;['name', 'title', 'hourly_rate', 'bio'].forEach(f => {
+        const err = validateField(f, form[f])
+        if (err) newErrors[f] = err
+      })
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors)

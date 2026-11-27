@@ -65,7 +65,13 @@ def generate_proposal(req: ProposalGenerateRequest) -> ProposalGenerateResponse:
             testimonials=fetched.testimonials or [],
         )
 
-        return proposal_service.generate_upwork_proposal(req, profile_data)
+        # Retrieve full portfolio projects for accurate evaluation & confidence scoring
+        try:
+            portfolio_projects = supabase_service.list_portfolio_projects(profile_id=req.profile_id)
+        except Exception:
+            portfolio_projects = []
+
+        return proposal_service.generate_upwork_proposal(req, profile_data, portfolio_projects=portfolio_projects)
 
     except HTTPException:
         raise

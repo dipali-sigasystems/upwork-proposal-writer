@@ -22,7 +22,7 @@ import logging
 from app.config import settings
 from app.database import is_supabase_configured, get_supabase
 from app.services import supabase_service
-from app.routers import profiles, matcher, proposal, portfolio
+from app.routers import profiles, matcher, proposal, portfolio, evaluator
 from app.models import SystemHealthResponse
 
 # Configure root logging
@@ -75,6 +75,7 @@ app.include_router(profiles.router)
 app.include_router(matcher.router)
 app.include_router(proposal.router)
 app.include_router(portfolio.router)
+app.include_router(evaluator.router)
 
 
 @app.get(
