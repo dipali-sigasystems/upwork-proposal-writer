@@ -6,7 +6,7 @@ and OpenAPI schema generation across API endpoints.
 Includes full parameters matching native Upwork freelancer profiles.
 """
 
-from typing import List, Optional, Any, Dict
+from typing import List, Optional, Any, Dict, Literal
 from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
 import uuid
@@ -355,6 +355,34 @@ class JobMatchResponse(BaseModel):
     matches: List[CandidateMatch]
 
 
+class ConfidenceAssessment(BaseModel):
+    """Structured assessment of recommendation confidence, potential risks, and modifications."""
+    confidence_level: Literal["High", "Medium", "Low"] = Field(
+        ...,
+        description="Confidence level based on requirement coverage, project fit, and risk factors"
+    )
+    decision: Literal["Send", "Send with Modifications", "Do Not Send"] = Field(
+        ...,
+        description="Actionable decision recommendation for this proposal"
+    )
+    suitability_score: float = Field(
+        ...,
+        description="Overall suitability score (0-100) calculated by evaluate_freelancer"
+    )
+    reasons: List[str] = Field(
+        default_factory=list,
+        description="Positive signals supporting the recommendation"
+    )
+    concerns: List[str] = Field(
+        default_factory=list,
+        description="Specific gaps, low project fit, budget/timeline mismatches, or quality warnings"
+    )
+    suggested_modifications: List[str] = Field(
+        default_factory=list,
+        description="Actionable edits when decision is Send with Modifications"
+    )
+
+
 class ProposalGenerateRequest(BaseModel):
     """Payload for generating an Upwork proposal for a specific candidate and job."""
     profile_id: str = Field(..., description="UUID of the selected candidate profile")
@@ -366,6 +394,18 @@ class ProposalGenerateRequest(BaseModel):
         description="Format: concise, problem_solution, proof_first, question_led, formal, agency"
     )
     tone: Optional[str] = Field(default="confident", description="Tone: confident, consultative, concise, technical, casual")
+    budget_or_rate: Optional[str] = Field(
+        default=None,
+        description="Client stated budget or hourly rate string (e.g. '$45/hr', '$1,500 fixed')"
+    )
+    deadline: Optional[str] = Field(
+        default=None,
+        description="Project deadline or delivery timeline (e.g. '2 weeks', 'ASAP')"
+    )
+    required_skills: List[str] = Field(
+        default_factory=list,
+        description="Explicitly listed required skills from the job post"
+    )
 
 
 class ScreeningAnswer(BaseModel):
@@ -384,6 +424,10 @@ class ProposalGenerateResponse(BaseModel):
     screening_answers: List[ScreeningAnswer] = Field(default_factory=list, description="Answers to client questions")
     cited_projects: List[Dict[str, Any]] = Field(default_factory=list, description="Top matching portfolio projects cited in proposal")
     model_used: Optional[str] = Field(default=None, description="Identifier of the copywriting model used")
+    confidence_assessment: Optional[ConfidenceAssessment] = Field(
+        default=None,
+        description="Confidence-level assessment, decision recommendation, concerns, and modifications"
+    )
 
 
 class SystemHealthResponse(BaseModel):

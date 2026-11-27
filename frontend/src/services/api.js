@@ -22,6 +22,9 @@ export const parseRawUpworkProfile = (raw_text) =>
 // ── Matcher ───────────────────────────────────────────────────────────────────
 export const matchProfiles = (data) => api.post('/match', data)
 
+// ── Job Suitability Evaluator ─────────────────────────────────────────────────
+export const evaluateJob = (data) => api.post('/evaluate', data)
+
 // ── Proposal ──────────────────────────────────────────────────────────────────
 export const generateProposal = (data) => api.post('/proposal/generate', data)
 
