@@ -596,6 +596,8 @@ export default function MatcherPage() {
           description: jobDescription,
           skills: requiredSkills,
           budget: budget,
+          deadline: deadline,
+          requiredSkills: requiredSkills,
         }
       }
     })

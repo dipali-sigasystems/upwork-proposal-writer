@@ -4,10 +4,147 @@ import {
   FileText, Copy, Check, Sparkles, RefreshCw, Loader2,
   ArrowLeft, MessageSquareQuote, CheckCircle2, ChevronDown,
   Award, TrendingUp, ExternalLink, Briefcase, Zap, HelpCircle,
-  Shield, Building2, Target
+  Shield, Building2, Target, AlertTriangle, XCircle, Send, CheckSquare
 } from 'lucide-react'
 import { getProfiles, generateProposal } from '../services/api'
 import toast from 'react-hot-toast'
+
+// ── Reusable Confidence Assessment & Decision Card ───────────────────────────
+function ConfidenceDecisionCard({ assessment }) {
+  if (!assessment) return null
+
+  const {
+    confidence_level,
+    decision,
+    suitability_score,
+    reasons = [],
+    concerns = [],
+    suggested_modifications = []
+  } = assessment
+
+  const decisionStyles = {
+    'Send': {
+      border: 'border-emerald-300',
+      bg: 'bg-emerald-50/70',
+      badgeBg: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      icon: Send,
+      label: 'Send',
+    },
+    'Send with Modifications': {
+      border: 'border-amber-300',
+      bg: 'bg-amber-50/70',
+      badgeBg: 'bg-amber-100 text-amber-800 border-amber-300',
+      icon: AlertTriangle,
+      label: 'Send with Modifications',
+    },
+    'Do Not Send': {
+      border: 'border-red-300',
+      bg: 'bg-red-50/70',
+      badgeBg: 'bg-red-100 text-red-800 border-red-300',
+      icon: XCircle,
+      label: 'Do Not Send',
+    },
+  }[decision] || {
+    border: 'border-slate-300',
+    bg: 'bg-slate-50',
+    badgeBg: 'bg-slate-100 text-slate-800 border-slate-300',
+    icon: HelpCircle,
+    label: decision,
+  }
+
+  const confidenceStyles = {
+    'High': 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    'Medium': 'bg-amber-100 text-amber-800 border-amber-300',
+    'Low': 'bg-red-100 text-red-800 border-red-300',
+  }[confidence_level] || 'bg-slate-100 text-slate-800 border-slate-300'
+
+  const DecisionIcon = decisionStyles.icon
+
+  return (
+    <div className={`rounded-2xl border-2 ${decisionStyles.border} ${decisionStyles.bg} p-5 shadow-sm space-y-4`}>
+      {/* Header: Decision Badge + Confidence Pill + Suitability Score */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border shadow-xs ${decisionStyles.badgeBg}`}>
+            <DecisionIcon className="w-3.5 h-3.5" />
+            Decision: {decisionStyles.label}
+          </span>
+          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${confidenceStyles}`}>
+            <Shield className="w-3 h-3" />
+            {confidence_level} Confidence
+          </span>
+        </div>
+
+        {suitability_score !== undefined && suitability_score !== null && (
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-white/80 border border-slate-200 px-3 py-1 rounded-full shrink-0 shadow-2xs">
+            <Target className="w-3.5 h-3.5 text-orange-500" />
+            <span>Suitability Fit: <strong className="text-slate-900 font-extrabold">{Math.round(suitability_score)}/100</strong></span>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Reasons (Positive signals) */}
+        <div className="space-y-1.5 bg-white/80 border border-emerald-200/80 rounded-xl p-3.5 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Reasons & Alignment ({reasons.length})</span>
+          </div>
+          {reasons.length > 0 ? (
+            <ul className="space-y-1 text-xs text-slate-700 pt-0.5">
+              {reasons.map((r, i) => (
+                <li key={i} className="flex items-start gap-1.5">
+                  <span className="text-emerald-500 font-bold mt-0.5">•</span>
+                  <span className="leading-relaxed">{r}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-slate-400 italic">No specific positive signals highlighted.</p>
+          )}
+        </div>
+
+        {/* Potential Concerns */}
+        <div className="space-y-1.5 bg-white/80 border border-red-200/80 rounded-xl p-3.5 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-red-900">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>Potential Concerns & Gaps ({concerns.length})</span>
+          </div>
+          {concerns.length > 0 ? (
+            <ul className="space-y-1 text-xs text-slate-700 pt-0.5">
+              {concerns.map((c, i) => (
+                <li key={i} className="flex items-start gap-1.5">
+                  <span className="text-red-500 font-bold mt-0.5">•</span>
+                  <span className="leading-relaxed">{c}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-emerald-600 font-medium pt-0.5">No critical concerns identified.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Suggested Modifications (shown for Send with Modifications or when modifications exist) */}
+      {suggested_modifications.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300/90 rounded-xl p-3.5 space-y-2 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+            <CheckSquare className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Suggested Actionable Modifications ({suggested_modifications.length})</span>
+          </div>
+          <ul className="space-y-1.5 text-xs text-amber-950">
+            {suggested_modifications.map((mod, i) => (
+              <li key={i} className="flex items-start gap-2 bg-white/70 border border-amber-200/80 rounded-lg p-2">
+                <span className="font-bold text-amber-700 text-xs shrink-0 mt-0.5">{i + 1}.</span>
+                <span className="leading-relaxed">{mod}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const PROPOSAL_FORMATS = [
   {
@@ -131,6 +268,13 @@ export default function ProposalPage() {
             .filter(Boolean)
         : []
 
+      const skillsList = location.state?.job?.requiredSkills || location.state?.job?.skills
+      const skillsArray = Array.isArray(skillsList)
+        ? skillsList
+        : (typeof skillsList === 'string' && skillsList.trim()
+            ? skillsList.split(',').map(s => s.trim()).filter(Boolean)
+            : [])
+
       const { data } = await generateProposal({
         profile_id: profId,
         job_title: titleVal,
@@ -138,6 +282,9 @@ export default function ProposalPage() {
         screening_questions: questionsList,
         proposal_format: fmt,
         tone: 'confident',
+        budget_or_rate: location.state?.job?.budget || null,
+        deadline: location.state?.job?.deadline || null,
+        required_skills: skillsArray,
       })
 
       setProposalData(data)
@@ -453,6 +600,9 @@ export default function ProposalPage() {
               </div>
             </div>
           )}
+
+          {/* Confidence Assessment & Decision Card */}
+          <ConfidenceDecisionCard assessment={proposalData?.confidence_assessment} />
 
           {/* Proposal Editor Card */}
           <div className="card space-y-4">
