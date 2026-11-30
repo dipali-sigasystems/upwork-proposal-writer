@@ -1,0 +1,283 @@
+{
+  "project_root": "C:\\Users\\sgshr\\Downloads\\Adrian\\Upwork Proposal Writer",
+  "is_git_repo": true,
+  "branch": "main",
+  "unpushed_commits_count": 19,
+  "changed_files": [
+    "backend/app/__init__.py",
+    "backend/app/config.py",
+    "backend/app/main.py",
+    "backend/app/models.py",
+    "backend/app/routers/__init__.py",
+    "backend/app/routers/evaluator.py",
+    "backend/app/routers/matcher.py",
+    "backend/app/routers/portfolio.py",
+    "backend/app/routers/profiles.py",
+    "backend/app/routers/proposal.py",
+    "backend/app/services/__init__.py",
+    "backend/app/services/embedding_service.py",
+    "backend/app/services/evaluation_service.py",
+    "backend/app/services/proposal_service.py",
+    "backend/app/services/supabase_service.py",
+    "backend/seed_portfolio_projects.py",
+    "backend/tmp_check_models.py",
+    "frontend/src/pages/MatcherPage.jsx",
+    "frontend/src/pages/ProfilesPage.jsx",
+    "frontend/src/pages/ProposalPage.jsx",
+    "frontend/src/services/api.js",
+    "run_backend.py"
+  ],
+  "primary_language": "python",
+  "coverage": {
+    "all_coverage": {},
+    "changed_coverage": {
+      "backend/app/__init__.py": 0.0,
+      "backend/app/config.py": 0.0,
+      "backend/app/main.py": 0.0,
+      "backend/app/models.py": 0.0,
+      "backend/app/routers/__init__.py": 0.0,
+      "backend/app/routers/evaluator.py": 0.0,
+      "backend/app/routers/matcher.py": 0.0,
+      "backend/app/routers/portfolio.py": 0.0,
+      "backend/app/routers/profiles.py": 0.0,
+      "backend/app/routers/proposal.py": 0.0,
+      "backend/app/services/__init__.py": 0.0,
+      "backend/app/services/embedding_service.py": 0.0,
+      "backend/app/services/evaluation_service.py": 0.0,
+      "backend/app/services/proposal_service.py": 0.0,
+      "backend/app/services/supabase_service.py": 0.0,
+      "backend/seed_portfolio_projects.py": 0.0,
+      "backend/tmp_check_models.py": 0.0,
+      "frontend/src/pages/MatcherPage.jsx": 0.0,
+      "frontend/src/pages/ProfilesPage.jsx": 0.0,
+      "frontend/src/pages/ProposalPage.jsx": 0.0,
+      "frontend/src/services/api.js": 0.0,
+      "run_backend.py": 0.0
+    },
+    "below_threshold": [
+      "backend/app/__init__.py",
+      "backend/app/config.py",
+      "backend/app/main.py",
+      "backend/app/models.py",
+      "backend/app/routers/__init__.py",
+      "backend/app/routers/evaluator.py",
+      "backend/app/routers/matcher.py",
+      "backend/app/routers/portfolio.py",
+      "backend/app/routers/profiles.py",
+      "backend/app/routers/proposal.py",
+      "backend/app/services/__init__.py",
+      "backend/app/services/embedding_service.py",
+      "backend/app/services/evaluation_service.py",
+      "backend/app/services/proposal_service.py",
+      "backend/app/services/supabase_service.py",
+      "backend/seed_portfolio_projects.py",
+      "backend/tmp_check_models.py",
+      "frontend/src/pages/MatcherPage.jsx",
+      "frontend/src/pages/ProfilesPage.jsx",
+      "frontend/src/pages/ProposalPage.jsx",
+      "frontend/src/services/api.js",
+      "run_backend.py"
+    ],
+    "passed_gate": false,
+    "threshold": 80.0,
+    "details": "============================= test session starts =============================\nplatform win32 -- Python 3.10.0, pytest-8.4.2, pluggy-1.7.0\nrootdir: C:\\Users\\sgshr\\Downloads\\Adrian\\Upwork Proposal Writer\nplugins: anyio-4.14.2, cov-7.1.0\ncollected 0 items\n\nWARNING: Failed to generate report: No data to report.\n\n\n============================ no tests ran in 0.09s ============================\n\nC:\\Users\\sgshr\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\coverage\\control.py:967: CoverageWarning: No data was collected. (no-data-collected); see https://coverage.readthedocs.io/en/7.16.2/messages.html#warning-no-data-collected\n  self._warn(\"No data was collected.\", slug=\"no-data-collected\")\nC:\\Users\\sgshr\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\pytest_cov\\plugin.py:366: CovReportWarning: Failed to generate report: No data to report.\n\n  warnings.warn(CovReportWarning(message), stacklevel=1)\n"
+  },
+  "generated_tests": [
+    {
+      "success": false,
+      "file_path": "backend/app/__init__.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/config.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/main.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/models.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/routers/__init__.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/routers/evaluator.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/routers/matcher.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/routers/portfolio.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/routers/profiles.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/routers/proposal.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/services/__init__.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/services/embedding_service.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/services/evaluation_service.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/services/proposal_service.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/app/services/supabase_service.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/seed_portfolio_projects.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "backend/tmp_check_models.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "frontend/src/pages/MatcherPage.jsx",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "frontend/src/pages/ProfilesPage.jsx",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "frontend/src/pages/ProposalPage.jsx",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "frontend/src/services/api.js",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    },
+    {
+      "success": false,
+      "file_path": "run_backend.py",
+      "reason": "AI generation failed: GEMINI_API_KEY is not set in environment or .env file."
+    }
+  ],
+  "accessibility": {
+    "scanned_files": [
+      "frontend/src/pages/MatcherPage.jsx",
+      "frontend/src/pages/ProfilesPage.jsx",
+      "frontend/src/pages/ProposalPage.jsx"
+    ],
+    "violations_count": 8,
+    "violations": [
+      {
+        "file": "frontend/src/pages/MatcherPage.jsx",
+        "line": 125,
+        "rule": "click-events-have-key-events",
+        "wcag": "2.1.1 Keyboard (Level A)",
+        "severity": "moderate",
+        "message": "<div> has onClick handler but lacks 'role' and keyboard interaction.",
+        "snippet": "<div className=\"fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4\" onClick={onClose}>"
+      },
+      {
+        "file": "frontend/src/pages/MatcherPage.jsx",
+        "line": 390,
+        "rule": "click-events-have-key-events",
+        "wcag": "2.1.1 Keyboard (Level A)",
+        "severity": "moderate",
+        "message": "<div> has onClick handler but lacks 'role' and keyboard interaction.",
+        "snippet": "<div className=\"fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4\" onClick={onClose}>"
+      },
+      {
+        "file": "frontend/src/pages/ProfilesPage.jsx",
+        "line": 1385,
+        "rule": "input-label",
+        "wcag": "3.3.2 Labels or Instructions (Level A)",
+        "severity": "serious",
+        "message": "<input type='text'> lacks an accessible label or aria-label.",
+        "snippet": "<input className=\"input\" placeholder=\"e.g. Pooja K.\" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />"
+      },
+      {
+        "file": "frontend/src/pages/ProfilesPage.jsx",
+        "line": 1389,
+        "rule": "input-label",
+        "wcag": "3.3.2 Labels or Instructions (Level A)",
+        "severity": "serious",
+        "message": "<input type='number'> lacks an accessible label or aria-label.",
+        "snippet": "<input className=\"input\" type=\"number\" placeholder=\"e.g. 30\" value={form.hourly_rate} onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })} />"
+      },
+      {
+        "file": "frontend/src/pages/ProfilesPage.jsx",
+        "line": 1396,
+        "rule": "input-label",
+        "wcag": "3.3.2 Labels or Instructions (Level A)",
+        "severity": "serious",
+        "message": "<input type='text'> lacks an accessible label or aria-label.",
+        "snippet": "<input className=\"input\" placeholder=\"e.g. AI Automation Specialist | n8n & Make\" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />"
+      },
+      {
+        "file": "frontend/src/pages/ProfilesPage.jsx",
+        "line": 1400,
+        "rule": "input-label",
+        "wcag": "3.3.2 Labels or Instructions (Level A)",
+        "severity": "serious",
+        "message": "<input type='text'> lacks an accessible label or aria-label.",
+        "snippet": "<input className=\"input\" placeholder=\"e.g. AI Automation\" value={form.specialized_role} onChange={(e) => setForm({ ...form, specialized_role: e.target.value })} />"
+      },
+      {
+        "file": "frontend/src/pages/ProfilesPage.jsx",
+        "line": 1415,
+        "rule": "input-label",
+        "wcag": "3.3.2 Labels or Instructions (Level A)",
+        "severity": "serious",
+        "message": "<input type='text'> lacks an accessible label or aria-label.",
+        "snippet": "<input className=\"input\" placeholder=\"e.g. More than 30 hrs/week\" value={form.availability} onChange={(e) => setForm({ ...form, availability: e.target.value })} />"
+      },
+      {
+        "file": "frontend/src/pages/ProfilesPage.jsx",
+        "line": 1426,
+        "rule": "input-label",
+        "wcag": "3.3.2 Labels or Instructions (Level A)",
+        "severity": "serious",
+        "message": "<input type='text'> lacks an accessible label or aria-label.",
+        "snippet": "<input className=\"input\" placeholder=\"n8n, Make.com, Python, FastAPI\" value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} />"
+      }
+    ],
+    "patches_generated": [],
+    "passed_gate": false
+  },
+  "passed_gate": false,
+  "block_push": true
+}

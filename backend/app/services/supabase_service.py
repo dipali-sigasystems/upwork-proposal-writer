@@ -176,12 +176,20 @@ def create_profile(profile_in: ProfileCreate, embedding: List[float]) -> Profile
     supabase = get_supabase()
     if supabase is not None:
         try:
-            res = supabase.table("profiles").insert(record).execute()
+            # Columns that exist in the Supabase schema
+            # Exclude fields like 'employment_history', 'availability_status', 'specialized_role' if not present in schema
+            supabase_safe_record = {
+                k: v for k, v in record.items()
+                if k not in ["employment_history", "availability_status", "specialized_role"]
+            }
+            res = supabase.table("profiles").insert(supabase_safe_record).execute()
             if res.data and len(res.data) > 0:
                 saved = res.data[0]
-                _local_profiles_cache[profile_id] = saved
+                # Merge back full attributes into local cache
+                merged = {**record, **saved}
+                _local_profiles_cache[profile_id] = merged
                 _save_cache_to_disk()
-                return ProfileResponse(**{k: v for k, v in saved.items() if k != "embedding"})
+                return ProfileResponse(**{k: v for k, v in merged.items() if k != "embedding"})
         except Exception as e:
             logger.warning(f"Supabase insert failed ({e}). Storing in local cache.")
 
@@ -281,12 +289,17 @@ def update_profile(
     supabase = get_supabase()
     if supabase is not None:
         try:
-            res = supabase.table("profiles").update(update_data).eq("id", profile_id).execute()
+            supabase_safe_update = {
+                k: v for k, v in update_data.items()
+                if k not in ["employment_history", "availability_status", "specialized_role"]
+            }
+            res = supabase.table("profiles").update(supabase_safe_update).eq("id", profile_id).execute()
             if res.data and len(res.data) > 0:
                 updated = res.data[0]
-                _local_profiles_cache[profile_id] = updated
+                merged = {**_local_profiles_cache.get(profile_id, {}), **update_data, **updated}
+                _local_profiles_cache[profile_id] = merged
                 _save_cache_to_disk()
-                return ProfileResponse(**{k: v for k, v in updated.items() if k != "embedding"})
+                return ProfileResponse(**{k: v for k, v in merged.items() if k != "embedding"})
         except Exception as e:
             logger.warning(f"Supabase update failed for {profile_id}: {e}")
 

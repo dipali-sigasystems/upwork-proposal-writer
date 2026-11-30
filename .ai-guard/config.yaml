@@ -1,0 +1,18 @@
+version: '1.0'
+quality_gate:
+  coverage_threshold: 80.0
+  block_push_on_coverage_fail: true
+  block_push_on_a11y_fail: false
+test_generation:
+  enabled: true
+  model: gemini-2.5-flash
+  output_dir: .ai-guard/generated-tests
+accessibility:
+  enabled: true
+  wcag_standard: WCAG_2_1_AA
+  auto_generate_patches: true
+  patches_dir: .ai-guard/patches
+reporting:
+  reports_dir: .ai-guard/reports
+  generate_markdown: true
+  generate_json: true
