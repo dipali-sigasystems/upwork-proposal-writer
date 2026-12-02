@@ -4,7 +4,7 @@ Upwork Profile Parser Service.
 Parses raw text copied directly from an Upwork freelancer profile into structured parameters:
 - Name, Headline/Title, Hourly Rate, Location
 - Agency Association, Job Success Score, Total Earnings, Total Jobs, Total Hours
-- Availability, Response Time, Languages
+- Response Time, Languages
 - Overview/Bio, Skills, Working Style, Badges
 - Portfolio Projects, Work History, Client Testimonials, Certifications, Education
 """
@@ -36,7 +36,6 @@ def parse_raw_upwork_profile(raw_text: str) -> Dict[str, Any]:
         "total_earnings": "",
         "total_jobs": 0,
         "total_hours": "",
-        "availability": "",
         "response_time": "",
         "languages": [],
         "bio": "",
@@ -119,11 +118,7 @@ def parse_raw_upwork_profile(raw_text: str) -> Dict[str, Any]:
     if hours_match:
         data["total_hours"] = hours_match.group(1)
 
-    # ── 6. Availability & Response Time ─────────────────────────────────────
-    hrs_match = re.search(r"Hours per week\s*\n*([^\n]+)", text, re.IGNORECASE)
-    if hrs_match:
-        data["availability"] = hrs_match.group(1).strip()
-
+    # ── 6. Response Time ──────────────────────────────────────────────────
     resp_match = re.search(r"Avg\.?\s*response\s*\n*([^\n]+)", text, re.IGNORECASE)
     if resp_match:
         data["response_time"] = resp_match.group(1).strip()

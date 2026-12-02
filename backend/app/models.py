@@ -321,6 +321,7 @@ class JobRequirementInput(BaseModel):
     job_description: str = Field(..., min_length=10)
     required_skills: List[str] = Field(default_factory=list)
     budget_or_rate: Optional[str] = Field(default=None)
+    deadline: Optional[str] = Field(default=None)
     match_count: int = Field(default=5, ge=1, le=20)
 
 
@@ -367,7 +368,11 @@ class ConfidenceAssessment(BaseModel):
     )
     suitability_score: float = Field(
         ...,
-        description="Overall suitability score (0-100) calculated by evaluate_freelancer"
+        description="Overall suitability score (0-100) calculated by evaluate_freelancer or decision assess"
+    )
+    fit_score: Optional[float] = Field(
+        default=None,
+        description="Rule-based fit score (0-100)"
     )
     reasons: List[str] = Field(
         default_factory=list,
@@ -380,6 +385,10 @@ class ConfidenceAssessment(BaseModel):
     suggested_modifications: List[str] = Field(
         default_factory=list,
         description="Actionable edits when decision is Send with Modifications"
+    )
+    modifications: List[str] = Field(
+        default_factory=list,
+        description="Actionable edits alias"
     )
 
 
@@ -428,6 +437,90 @@ class ProposalGenerateResponse(BaseModel):
         default=None,
         description="Confidence-level assessment, decision recommendation, concerns, and modifications"
     )
+    assessment: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Rule-based proposal assessment payload"
+    )
+    ai_fallback: bool = Field(default=False, description="True if AI call failed and template draft was used")
+    ai_error: Optional[str] = Field(default=None, description="Real AI error message when ai_fallback is True")
+
+
+class FollowUpGenerateRequest(BaseModel):
+    """Payload to generate 48-hour and 5-day follow-up messages."""
+    profile_id: str = Field(..., description="UUID of the freelancer profile")
+    job_title: str = Field(..., min_length=3, max_length=200, description="Job title")
+    job_description: str = Field(..., min_length=10, description="Full job requirements")
+    original_proposal: Optional[str] = Field(default="", description="The original proposal text sent to client")
+    client_name: Optional[str] = Field(default="", description="Client name if known")
+    communication_history: Optional[str] = Field(
+        default="",
+        description="Previous messages or replies exchanged with the client",
+    )
+    has_client_reply: bool = Field(
+        default=False,
+        description="Whether the client has already replied to the proposal or prior message",
+    )
+
+    @field_validator("profile_id", "job_title", "job_description")
+    @classmethod
+    def reject_blank_required_fields(cls, v: str, info) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError(f"{info.field_name} cannot be blank.")
+        if info.field_name == "job_title" and len(cleaned) < 3:
+            raise ValueError("job_title must be at least 3 characters.")
+        if info.field_name == "job_description" and len(cleaned) < 10:
+            raise ValueError("job_description must be at least 10 characters.")
+        return cleaned
+
+
+class FollowUpMessage(BaseModel):
+    """Schema representing an individual automated follow-up message."""
+    timing_type: Literal["48_hour", "5_day"] = Field(..., description="Timing of the message")
+    timing_label: str = Field(..., description="Human-readable timing label")
+    subject_hint: str = Field(..., description="Suggested subject or opening trigger")
+    message: str = Field(..., description="Complete ready-to-paste follow-up text")
+    strategy_note: str = Field(..., description="Strategic explanation for this message")
+    key_talking_points: List[str] = Field(default_factory=list, description="Key value-add points included")
+
+
+class FollowUpGenerateResponse(BaseModel):
+    """Response containing the generated follow-up sequence."""
+    job_title: str
+    freelancer_name: str
+    messages: List[FollowUpMessage] = Field(default_factory=list)
+    ai_fallback: bool = Field(default=False, description="True if AI call failed and template draft was used")
+    ai_error: Optional[str] = Field(default=None, description="Real AI error message when ai_fallback is True")
+
+
+class ProposalStrategyRequest(BaseModel):
+    """Payload to generate a tailored proposal strategy from job & profile match."""
+    profile_id: str = Field(..., description="UUID of the freelancer profile")
+    job_title: str = Field(..., min_length=3, max_length=200, description="Job title")
+    job_description: str = Field(..., min_length=10, description="Full job requirements")
+    required_skills: List[str] = Field(default_factory=list)
+    budget_or_rate: Optional[str] = Field(default=None)
+    deadline: Optional[str] = Field(default=None)
+
+
+class ProposalStrategyResponse(BaseModel):
+    """Recommended proposal strategy, highlights, strengths, and portfolio proof."""
+    job_title: str
+    freelancer_name: str
+    match_score: float
+    recommendation: str
+    recommended_format: str
+    format_reason: str
+    key_highlights: List[str] = Field(default_factory=list)
+    freelancer_strengths: List[str] = Field(default_factory=list)
+    relevant_portfolio_projects: List[Dict[str, Any]] = Field(default_factory=list)
+    recommended_approach: List[str] = Field(default_factory=list)
+    primary_case_study: Optional[str] = Field(default=None)
+    do_not_cite: List[str] = Field(default_factory=list)
+    gaps_to_address: List[str] = Field(default_factory=list)
+    budget_note: Optional[str] = Field(default=None)
+    ai_fallback: bool = Field(default=False, description="True if AI call failed and template draft was used")
+    ai_error: Optional[str] = Field(default=None, description="Real AI error message when ai_fallback is True")
 
 
 class SystemHealthResponse(BaseModel):

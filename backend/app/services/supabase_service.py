@@ -158,7 +158,6 @@ def create_profile(profile_in: ProfileCreate, embedding: List[float]) -> Profile
         "total_earnings": profile_in.total_earnings or "",
         "total_jobs": profile_in.total_jobs or 0,
         "total_hours": profile_in.total_hours or "",
-        "availability": profile_in.availability or "",
         "response_time": profile_in.response_time or "",
         "languages": profile_in.languages or [],
         "working_style": profile_in.working_style or [],
@@ -177,10 +176,10 @@ def create_profile(profile_in: ProfileCreate, embedding: List[float]) -> Profile
     if supabase is not None:
         try:
             # Columns that exist in the Supabase schema
-            # Exclude fields like 'employment_history', 'availability_status', 'specialized_role' if not present in schema
+            # Exclude fields like 'employment_history' or 'specialized_role' if not present in schema
             supabase_safe_record = {
                 k: v for k, v in record.items()
-                if k not in ["employment_history", "availability_status", "specialized_role"]
+                if k not in ["employment_history", "specialized_role"]
             }
             res = supabase.table("profiles").insert(supabase_safe_record).execute()
             if res.data and len(res.data) > 0:
@@ -291,7 +290,7 @@ def update_profile(
         try:
             supabase_safe_update = {
                 k: v for k, v in update_data.items()
-                if k not in ["employment_history", "availability_status", "specialized_role"]
+                if k not in ["employment_history", "specialized_role"]
             }
             res = supabase.table("profiles").update(supabase_safe_update).eq("id", profile_id).execute()
             if res.data and len(res.data) > 0:

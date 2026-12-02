@@ -91,51 +91,89 @@ TECH_TOKENS = {
 # Requirement & Text Splitting Helpers (Task 2 & 3)
 # ---------------------------------------------------------------------------
 
+def _clean_project_title(title: str) -> str:
+    """Strip UI artifacts like 'Copy title' from project titles."""
+    return re.sub(r"\bcopy\s+title\b", "", (title or ""), flags=re.IGNORECASE).strip(" -|:\t\n")
+
+
+SKILL_ALIASES: Dict[str, str] = {
+    "react.js": "react",
+    "reactjs": "react",
+    "node.js": "node",
+    "nodejs": "node",
+    "postgres": "postgresql",
+    "fast api": "fastapi",
+    "open ai": "openai",
+    "nextjs": "next.js",
+}
+
+
+def _normalize_skill(skill: str) -> str:
+    s = (skill or "").strip().lower()
+    return SKILL_ALIASES.get(s, s)
+
+
+def extract_tech_skills(text: str) -> List[str]:
+    """Extract normalized tech skills (languages, frameworks, platforms) from job text."""
+    low = (text or "").lower()
+    catalog = [
+        ("python", "Python"), ("fastapi", "FastAPI"), ("django", "Django"), ("flask", "Flask"),
+        ("react", "React"), ("react.js", "React"), ("next.js", "Next.js"), ("typescript", "TypeScript"),
+        ("javascript", "JavaScript"), ("node.js", "Node.js"), ("postgresql", "PostgreSQL"), ("postgres", "PostgreSQL"),
+        ("supabase", "Supabase"), ("pgvector", "pgvector"), ("openai", "OpenAI"), ("langchain", "LangChain"),
+        ("rag", "RAG"), ("embeddings", "Embeddings"), ("llm", "LLMs"), ("llms", "LLMs"),
+        ("n8n", "n8n"), ("make.com", "Make.com"), ("zapier", "Zapier"), ("docker", "Docker"),
+        ("aws", "AWS"), ("gcp", "GCP"), ("azure", "Azure"), ("stripe", "Stripe"),
+        ("tailwind", "Tailwind CSS"), ("graphql", "GraphQL"), ("redis", "Redis"),
+    ]
+    found: List[str] = []
+    for needle, label in catalog:
+        if re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", low) and label not in found:
+            found.append(label)
+    return found
+
+
 def split_job_requirements(job_text: str) -> List[str]:
     """
-    Split job post into requirement items:
-    1. Splits text on sentence boundaries without breaking domain names like 'Make.com',
-       'n8n.io', or rates like '$15.0/hr':
-       re.split(r'(?<=[.!?])\s+|\n|•|^- ', text)
-    2. Then splits long sentences on commas, semicolons, and ' and ' so each item is ONE need.
-    3. Drops filler prefixes and keeps items with >= 2 words (or known single technical tokens).
+    Build the requirement shopping list:
+    - If bullet lines exist (e.g. under Responsibilities), extract ONE requirement per bullet
+      without splitting bullets into fragments or including the job title / intro sentences.
+    - Otherwise fall back to sentence splitting.
     """
     if not job_text:
         return []
 
-    # Step 1: Split on punctuation boundary followed by whitespace, newlines, or bullets
-    raw_sentences = re.split(r'(?<=[.!?])\s+|\n|•|^- ', job_text)
-    raw_items = []
-    for s in raw_sentences:
-        if not s.strip():
-            continue
-        # Step 2: Split on commas, semicolons, and " and "
-        parts = re.split(r'[,;]|\s+and\s+', s)
-        for p in parts:
-            cleaned = p.strip().strip('.').strip()
-            if cleaned:
-                raw_items.append(cleaned)
+    bullet_lines = [
+        re.sub(r"^\s*(?:[-*•]|\d+[\.\)])\s+", "", line).strip().rstrip(".")
+        for line in job_text.splitlines()
+        if re.match(r"^\s*(?:[-*•]|\d+[\.\)])\s+\S+", line)
+    ]
+    if bullet_lines:
+        seen = set()
+        out = []
+        for b in bullet_lines:
+            if len(b.split()) >= 2 and b.lower() not in seen:
+                seen.add(b.lower())
+                out.append(b)
+        if out:
+            return out
 
-    # Step 3: Clean filler words and filter
+    # Fallback for paragraph-only descriptions
+    raw_sentences = re.split(r'(?<=[.!?])\s+|\n', job_text)
+    raw_items = [s.strip().strip('.') for s in raw_sentences if s.strip()]
     final_requirements = []
     seen = set()
     for item in raw_items:
         c = item
         for pat in FILLER_PATTERNS:
             c = re.sub(pat, '', c, flags=re.IGNORECASE).strip()
-
-        # Clean trailing and leading punctuation
         c = c.strip(" ,.-:;")
         if not c:
             continue
-
         c_lower = c.lower()
-        words = c.split()
-        is_tech = c_lower in TECH_TOKENS or any(t in c_lower for t in ["n8n", "make.com", "api", "crm"])
-        if (len(words) >= 2 or is_tech) and c_lower not in seen:
+        if (len(c.split()) >= 2 or c_lower in TECH_TOKENS) and c_lower not in seen:
             seen.add(c_lower)
             final_requirements.append(c)
-
     return final_requirements
 
 
@@ -470,8 +508,6 @@ def evaluate_budget(
 
 
 def evaluate_timeline(
-    availability: str,
-    availability_status: str,
     deadline_str: Optional[str],
     job_description: str,
 ) -> Dict[str, Any]:
@@ -481,9 +517,9 @@ def evaluate_timeline(
         is_urgent = any(h in desc_lower for h in urgent_hints)
         if is_urgent:
             return {
-                "score": 50.0 if availability_status == "available" else 20.0,
-                "compatible": availability_status == "available",
-                "note": "Job post implies urgency ('ASAP/urgent'). Verify availability.",
+                "score": 50.0,
+                "compatible": True,
+                "note": "Job post implies urgency ('ASAP/urgent'). Review delivery timeline carefully.",
                 "has_deadline": True,
                 "unavailable": False,
             }
@@ -498,14 +534,6 @@ def evaluate_timeline(
     deadline_lower = deadline_str.strip().lower()
     very_short = ["today", "tomorrow", "24 hours", "48 hours", "2 days"]
     unrealistic = any(v in deadline_lower for v in very_short)
-
-    if availability_status and availability_status.lower() == "unavailable":
-        return {
-            "score": 15.0,
-            "compatible": False,
-            "note": f"Freelancer is currently unavailable. Deadline: {deadline_str}.",
-            "has_deadline": True,
-        }
 
     if unrealistic:
         return {
@@ -547,11 +575,14 @@ def evaluate_freelancer(
       - best_project & per-requirement best project
       - debug output
     """
-    # ── 1. Extract Requirements ───────────────────────────────────────────────
+    # ── 1. Extract Requirements & Auto-Extract Tech Skills if empty ───────────
     job_full = f"{job_title}. {job_description}"
-    requirements = split_job_requirements(job_full)
+    requirements = split_job_requirements(job_description) or split_job_requirements(job_full)
     if not requirements:
         requirements = [job_title] if job_title else ["Automation development"]
+
+    if not required_skills:
+        required_skills = extract_tech_skills(job_full)
 
     emb_requirements = _embed_texts(requirements)
 
@@ -579,7 +610,7 @@ def evaluate_freelancer(
 
         project_results.append({
             "id": str(p.get("id", "")),
-            "title": p.get("title", "Portfolio Project"),
+            "title": _clean_project_title(p.get("title", "Portfolio Project")),
             "role": p.get("role", ""),
             "score": float(p_score),
             "strengths": p_str,
@@ -595,8 +626,26 @@ def evaluate_freelancer(
             "_indices": p_idx,
         })
 
-    # Sort projects by score descending
-    project_results.sort(key=lambda x: x["score"], reverse=True)
+    # Deterministic case study ranking: 70% skill overlap + 30% semantic similarity
+    job_lower = job_full.lower()
+    req_skill_set = {_normalize_skill(s) for s in (required_skills or []) if str(s).strip()}
+    for pr in project_results:
+        p_skills = {_normalize_skill(s) for s in (pr.get("skills") or []) if str(s).strip()}
+        p_text = f"{pr.get('title', '')} {pr.get('project_description', '')} {pr.get('project_overview', '')}".lower()
+        if req_skill_set:
+            hits = sum(1 for s in req_skill_set if s in p_skills or s in p_text)
+            denom = max(1, min(len(req_skill_set), max(len(p_skills), 3)))
+            skill_overlap_pct = min(100.0, (hits / denom) * 100.0)
+        elif p_skills:
+            hits = sum(1 for s in p_skills if s in job_lower)
+            skill_overlap_pct = (hits / len(p_skills)) * 100.0
+        else:
+            skill_overlap_pct = 0.0
+        semantic_pct = float(pr.get("score", 0.0))
+        pr["score"] = round(0.70 * skill_overlap_pct + 0.30 * semantic_pct, 1)
+
+    # Sort projects by score descending (tie-break deterministically by title)
+    project_results.sort(key=lambda x: (x["score"], x.get("title", "")), reverse=True)
     best_project = project_results[0] if project_results else None
     portfolio_score = best_project["score"] if best_project else 0.0
 
@@ -625,8 +674,6 @@ def evaluate_freelancer(
     skills_result = evaluate_skills(skills, required_skills or [], requirements)
     budget_result = evaluate_budget(float(freelancer.get("hourly_rate") or 0.0), budget_or_rate)
     timeline_result = evaluate_timeline(
-        freelancer.get("availability") or "",
-        freelancer.get("availability_status") or "available",
         deadline,
         job_description,
     )
@@ -898,7 +945,7 @@ def assess_proposal_confidence(
         reasons.append("Pricing is reasonably aligned with client target range")
 
     if timeline_score >= 70.0 and evaluation.get("has_deadline"):
-        reasons.append("Delivery timeline and availability match project expectations")
+        reasons.append("Delivery timeline matches project expectations")
 
     if final_score >= 75.0 and not reasons:
         reasons.append(f"Overall candidate suitability score is strong ({round(final_score)}/100)")

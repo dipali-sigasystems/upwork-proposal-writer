@@ -4,147 +4,15 @@ import {
   FileText, Copy, Check, Sparkles, RefreshCw, Loader2,
   ArrowLeft, MessageSquareQuote, CheckCircle2, ChevronDown,
   Award, TrendingUp, ExternalLink, Briefcase, Zap, HelpCircle,
-  Shield, Building2, Target, AlertTriangle, XCircle, Send, CheckSquare
+  Shield, Building2, Target, AlertTriangle, XCircle, Send, CheckSquare,
+  MessageSquare
 } from 'lucide-react'
-import { getProfiles, generateProposal } from '../services/api'
+import { getProfiles, generateProposal, generateProposalStrategy } from '../services/api'
+import DecisionCard from '../components/DecisionCard'
 import toast from 'react-hot-toast'
 
-// ── Reusable Confidence Assessment & Decision Card ───────────────────────────
-function ConfidenceDecisionCard({ assessment }) {
-  if (!assessment) return null
-
-  const {
-    confidence_level,
-    decision,
-    suitability_score,
-    reasons = [],
-    concerns = [],
-    suggested_modifications = []
-  } = assessment
-
-  const decisionStyles = {
-    'Send': {
-      border: 'border-emerald-300',
-      bg: 'bg-emerald-50/70',
-      badgeBg: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-      icon: Send,
-      label: 'Send',
-    },
-    'Send with Modifications': {
-      border: 'border-amber-300',
-      bg: 'bg-amber-50/70',
-      badgeBg: 'bg-amber-100 text-amber-800 border-amber-300',
-      icon: AlertTriangle,
-      label: 'Send with Modifications',
-    },
-    'Do Not Send': {
-      border: 'border-red-300',
-      bg: 'bg-red-50/70',
-      badgeBg: 'bg-red-100 text-red-800 border-red-300',
-      icon: XCircle,
-      label: 'Do Not Send',
-    },
-  }[decision] || {
-    border: 'border-slate-300',
-    bg: 'bg-slate-50',
-    badgeBg: 'bg-slate-100 text-slate-800 border-slate-300',
-    icon: HelpCircle,
-    label: decision,
-  }
-
-  const confidenceStyles = {
-    'High': 'bg-emerald-100 text-emerald-800 border-emerald-300',
-    'Medium': 'bg-amber-100 text-amber-800 border-amber-300',
-    'Low': 'bg-red-100 text-red-800 border-red-300',
-  }[confidence_level] || 'bg-slate-100 text-slate-800 border-slate-300'
-
-  const DecisionIcon = decisionStyles.icon
-
-  return (
-    <div className={`rounded-2xl border-2 ${decisionStyles.border} ${decisionStyles.bg} p-5 shadow-sm space-y-4`}>
-      {/* Header: Decision Badge + Confidence Pill + Suitability Score */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border shadow-xs ${decisionStyles.badgeBg}`}>
-            <DecisionIcon className="w-3.5 h-3.5" />
-            Decision: {decisionStyles.label}
-          </span>
-          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${confidenceStyles}`}>
-            <Shield className="w-3 h-3" />
-            {confidence_level} Confidence
-          </span>
-        </div>
-
-        {suitability_score !== undefined && suitability_score !== null && (
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-white/80 border border-slate-200 px-3 py-1 rounded-full shrink-0 shadow-2xs">
-            <Target className="w-3.5 h-3.5 text-orange-500" />
-            <span>Suitability Fit: <strong className="text-slate-900 font-extrabold">{Math.round(suitability_score)}/100</strong></span>
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Reasons (Positive signals) */}
-        <div className="space-y-1.5 bg-white/80 border border-emerald-200/80 rounded-xl p-3.5 shadow-2xs">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Reasons & Alignment ({reasons.length})</span>
-          </div>
-          {reasons.length > 0 ? (
-            <ul className="space-y-1 text-xs text-slate-700 pt-0.5">
-              {reasons.map((r, i) => (
-                <li key={i} className="flex items-start gap-1.5">
-                  <span className="text-emerald-500 font-bold mt-0.5">•</span>
-                  <span className="leading-relaxed">{r}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-slate-400 italic">No specific positive signals highlighted.</p>
-          )}
-        </div>
-
-        {/* Potential Concerns */}
-        <div className="space-y-1.5 bg-white/80 border border-red-200/80 rounded-xl p-3.5 shadow-2xs">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-red-900">
-            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-            <span>Potential Concerns & Gaps ({concerns.length})</span>
-          </div>
-          {concerns.length > 0 ? (
-            <ul className="space-y-1 text-xs text-slate-700 pt-0.5">
-              {concerns.map((c, i) => (
-                <li key={i} className="flex items-start gap-1.5">
-                  <span className="text-red-500 font-bold mt-0.5">•</span>
-                  <span className="leading-relaxed">{c}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-emerald-600 font-medium pt-0.5">No critical concerns identified.</p>
-          )}
-        </div>
-      </div>
-
-      {/* Suggested Modifications (shown for Send with Modifications or when modifications exist) */}
-      {suggested_modifications.length > 0 && (
-        <div className="bg-amber-50 border border-amber-300/90 rounded-xl p-3.5 space-y-2 shadow-2xs">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-            <CheckSquare className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>Suggested Actionable Modifications ({suggested_modifications.length})</span>
-          </div>
-          <ul className="space-y-1.5 text-xs text-amber-950">
-            {suggested_modifications.map((mod, i) => (
-              <li key={i} className="flex items-start gap-2 bg-white/70 border border-amber-200/80 rounded-lg p-2">
-                <span className="font-bold text-amber-700 text-xs shrink-0 mt-0.5">{i + 1}.</span>
-                <span className="leading-relaxed">{mod}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  )
-}
+// Alias for backwards compatibility
+const ConfidenceDecisionCard = DecisionCard
 
 const PROPOSAL_FORMATS = [
   {
@@ -180,7 +48,7 @@ const PROPOSAL_FORMATS = [
     desc: 'Opens with 2 sharp diagnostic technical questions about their workflow to provoke a fast reply.'
   },
   {
-    id: 'formal',
+    id: 'enterprise',
     label: 'Formal / Enterprise',
     icon: '🏢',
     tag: 'Corporate & $5k+',
@@ -209,6 +77,8 @@ export default function ProposalPage() {
   const [proposalFormat, setProposalFormat] = useState('problem_solution')
 
   const [generating, setGenerating] = useState(false)
+  const [loadingStrategy, setLoadingStrategy] = useState(false)
+  const [strategyData, setStrategyData] = useState(null)
   const [proposalData, setProposalData] = useState(null)
   const [proposalText, setProposalText] = useState('')
   const [copied, setCopied] = useState(false)
@@ -233,9 +103,14 @@ export default function ProposalPage() {
     }
   }, [location.state])
 
-  // Automatically trigger proposal generation if state came from Match page
+  // Automatically trigger proposal & strategy generation if state came from Match page
   useEffect(() => {
     if (location.state?.selectedProfile?.id && location.state?.job?.description) {
+      handleFetchStrategy(
+        location.state.selectedProfile.id,
+        location.state.job.title || '',
+        location.state.job.description || ''
+      )
       handleGenerate(
         location.state.selectedProfile.id,
         'problem_solution',
@@ -244,6 +119,41 @@ export default function ProposalPage() {
       )
     }
   }, [location.state])
+
+  const handleFetchStrategy = async (targetProfileId, overrideTitle, overrideDesc) => {
+    const profId = targetProfileId || selectedProfileId
+    const titleVal = overrideTitle !== undefined ? overrideTitle : jobTitle
+    const descVal = overrideDesc !== undefined ? overrideDesc : jobDescription
+    if (!profId || !titleVal.trim() || !descVal.trim()) {
+      toast.error('Please select a freelancer and enter job title and description.')
+      return
+    }
+    setLoadingStrategy(true)
+    try {
+      const skillsList = location.state?.job?.requiredSkills || location.state?.job?.skills
+      const skillsArray = Array.isArray(skillsList)
+        ? skillsList
+        : (typeof skillsList === 'string' && skillsList.trim()
+            ? skillsList.split(',').map(s => s.trim()).filter(Boolean)
+            : [])
+      const { data } = await generateProposalStrategy({
+        profile_id: profId,
+        job_title: titleVal,
+        job_description: descVal,
+        required_skills: skillsArray,
+        budget_or_rate: location.state?.job?.budget || null,
+        deadline: location.state?.job?.deadline || null,
+      })
+      setStrategyData(data)
+      if (data?.recommended_format) {
+        setProposalFormat(data.recommended_format)
+      }
+    } catch {
+      toast.error('Could not load proposal strategy.')
+    } finally {
+      setLoadingStrategy(false)
+    }
+  }
 
   const handleGenerate = async (targetProfileId, targetFormat, overrideTitle, overrideDesc) => {
     const profId = targetProfileId || selectedProfileId
@@ -404,6 +314,7 @@ export default function ProposalPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {PROPOSAL_FORMATS.map((fmt) => {
               const isSelected = proposalFormat === fmt.id
+              const isRecommended = strategyData?.recommended_format === fmt.id
               return (
                 <button
                   key={fmt.id}
@@ -418,8 +329,8 @@ export default function ProposalPage() {
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="text-base">{fmt.icon}</span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${fmt.tagClass}`}>
-                        {fmt.tag}
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isRecommended ? 'bg-orange-500 text-white' : fmt.tagClass}`}>
+                        {isRecommended ? 'Recommended' : fmt.tag}
                       </span>
                     </div>
                     <div className={`text-xs font-bold ${isSelected ? 'text-orange-900' : 'text-slate-800'}`}>
@@ -435,8 +346,27 @@ export default function ProposalPage() {
           </div>
         </div>
 
-        {/* Generate button */}
-        <div className="pt-2 flex justify-end">
+        {/* Action buttons */}
+        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => handleFetchStrategy(selectedProfileId)}
+            disabled={loadingStrategy}
+            className="btn-secondary w-full sm:w-auto px-5 py-3 text-sm font-semibold"
+          >
+            {loadingStrategy ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Analyzing Strategy...</span>
+              </>
+            ) : (
+              <>
+                <Target className="w-4 h-4 text-orange-500" />
+                <span>Get Proposal Strategy</span>
+              </>
+            )}
+          </button>
+
           <button
             onClick={() => handleGenerate(selectedProfileId, proposalFormat)}
             disabled={generating}
@@ -456,6 +386,92 @@ export default function ProposalPage() {
           </button>
         </div>
       </div>
+
+      {/* AI Fallback Warning Banner */}
+      {(proposalData?.ai_fallback || strategyData?.ai_fallback) && (
+        <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3.5 text-xs">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">AI generation failed: showing template draft</p>
+            {(proposalData?.ai_error || strategyData?.ai_error) && (
+              <p className="text-amber-800 mt-0.5">{proposalData?.ai_error || strategyData?.ai_error}</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Proposal Strategy Recommendations */}
+      {strategyData && (
+        <div className="card space-y-4 border-orange-200 bg-orange-50/30">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-orange-100">
+            <div className="flex items-center gap-2">
+              <Target className="w-5 h-5 text-orange-500" />
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Proposal Strategy Recommendations</h2>
+                <p className="text-xs text-slate-500">
+                  Match Score: <strong className="text-slate-800">{Math.round(strategyData.match_score)}/100</strong> ({strategyData.recommendation})
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setProposalFormat(strategyData.recommended_format)}
+              className="btn-secondary text-xs py-1.5 px-3 border-orange-300 text-orange-800 hover:bg-orange-100"
+            >
+              Use Recommended: {PROPOSAL_FORMATS.find(f => f.id === strategyData.recommended_format)?.label || strategyData.recommended_format}
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-700 bg-white border border-orange-100 rounded-xl p-3">
+            <strong className="text-orange-700">Why this format:</strong> {strategyData.format_reason}
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1.5">
+              <h3 className="font-bold text-slate-800">Key Highlights</h3>
+              <ul className="space-y-1 text-slate-600 list-disc pl-4">
+                {strategyData.key_highlights?.map((h, i) => <li key={i}>{h}</li>)}
+              </ul>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1.5">
+              <h3 className="font-bold text-slate-800">Freelancer Strengths</h3>
+              <ul className="space-y-1 text-slate-600 list-disc pl-4">
+                {strategyData.freelancer_strengths?.map((s, i) => <li key={i}>{s}</li>)}
+              </ul>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1.5">
+              <h3 className="font-bold text-slate-800">Relevant Portfolio</h3>
+              {strategyData.relevant_portfolio_projects?.length > 0 ? (
+                <ul className="space-y-1 text-slate-600 list-disc pl-4">
+                  {strategyData.relevant_portfolio_projects.map((p, i) => (
+                    <li key={i}><strong>{p.title}</strong> ({Math.round(p.score)}% fit)</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-slate-400 italic">No linked portfolio projects matched.</p>
+              )}
+            </div>
+          </div>
+
+          {strategyData.gaps_to_address?.length > 0 && (
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 text-xs space-y-1.5">
+              <h3 className="font-bold text-amber-900">Gaps to Address</h3>
+              <ul className="space-y-1 text-amber-900 list-disc pl-4">
+                {strategyData.gaps_to_address.map((g, i) => <li key={i}>{g}</li>)}
+              </ul>
+            </div>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs space-y-1.5">
+            <h3 className="font-bold text-slate-800">Recommended Approach</h3>
+            <ol className="space-y-1 text-slate-700 list-decimal pl-4">
+              {strategyData.recommended_approach?.map((step, i) => <li key={i}>{step}</li>)}
+            </ol>
+          </div>
+        </div>
+      )}
 
       {/* Generated Proposal Output */}
       {proposalData && (
@@ -483,24 +499,6 @@ export default function ProposalPage() {
                 ~{Math.max(1, Math.ceil(wordCount / 180))} min read
               </span>
             </div>
-          </div>
-
-          {/* Quick Format Switcher Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-            <span className="text-[11px] font-bold text-slate-400 shrink-0 mr-1">Switch Style:</span>
-            {PROPOSAL_FORMATS.map((fmt) => (
-              <button
-                key={fmt.id}
-                onClick={() => handleFormatChange(fmt.id)}
-                className={`px-3 py-1.5 rounded-xl font-medium shrink-0 transition-all ${
-                  proposalFormat === fmt.id
-                    ? 'bg-orange-500 text-white font-bold shadow-sm'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {fmt.icon} {fmt.label}
-              </button>
-            ))}
           </div>
 
           {/* First 2 lines preview */}
@@ -547,7 +545,7 @@ export default function ProposalPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900 text-sm">{proj.title}</span>
+                          <span className="font-bold text-slate-900 text-sm">{(proj.title || '').replace(/\bcopy\s+title\b/gi, '').trim()}</span>
                           {proj.client_industry && (
                             <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
                               {proj.client_industry}
@@ -601,8 +599,8 @@ export default function ProposalPage() {
             </div>
           )}
 
-          {/* Confidence Assessment & Decision Card */}
-          <ConfidenceDecisionCard assessment={proposalData?.confidence_assessment} />
+          {/* Proposal Assessment & Decision Card */}
+          <DecisionCard assessment={proposalData?.assessment || proposalData?.confidence_assessment} />
 
           {/* Proposal Editor Card */}
           <div className="card space-y-4">
@@ -610,13 +608,6 @@ export default function ProposalPage() {
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 Full Cover Letter (Editable)
               </span>
-              <button
-                onClick={handleCopy}
-                className="btn-primary py-2 px-4 text-xs font-bold shadow-sm"
-              >
-                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? 'Copied to Clipboard!' : 'Copy Proposal for Upwork'}</span>
-              </button>
             </div>
 
             <textarea
@@ -635,9 +626,22 @@ export default function ProposalPage() {
 
                 <div className="space-y-3">
                   {proposalData.screening_answers.map((qa, i) => (
-                    <div key={i} className="bg-white border border-slate-200 rounded-lg p-3 space-y-1">
-                      <p className="text-xs font-bold text-slate-700">Q: {qa.question}</p>
-                      <p className="text-xs text-slate-600 leading-relaxed border-l-2 border-orange-400 pl-2 mt-1">
+                    <div key={i} className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-700">Q: {qa.question}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(qa.answer)
+                            toast.success(`Copied answer to Question ${i + 1}!`)
+                          }}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 shrink-0 px-2 py-0.5 rounded hover:bg-slate-100 transition-colors"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>Copy Answer</span>
+                        </button>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed border-l-2 border-orange-400 pl-2">
                         {qa.answer}
                       </p>
                     </div>
@@ -646,13 +650,37 @@ export default function ProposalPage() {
               </div>
             )}
 
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate('/followup', {
+                    state: {
+                      profileId: selectedProfileId,
+                      jobTitle,
+                      jobDescription,
+                      proposal: proposalText,
+                    },
+                  })
+                }
+                className="btn-secondary w-full sm:w-auto px-5 py-2.5 text-sm font-semibold border-purple-200 text-purple-700 hover:bg-purple-50 hover:border-purple-300"
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>Generate Follow-Up Messages (48h &amp; 5d)</span>
+              </button>
+
               <button
                 onClick={handleCopy}
-                className="btn-primary w-full sm:w-auto px-6 py-2.5 text-sm"
+                className={`w-full sm:w-auto px-6 py-2.5 text-sm ${proposalData?.ai_fallback ? 'btn-secondary border-amber-300 text-amber-800 hover:bg-amber-50' : 'btn-primary'}`}
               >
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? 'Copied!' : 'Copy Full Proposal'}</span>
+                <span>
+                  {copied
+                    ? 'Copied!'
+                    : proposalData?.ai_fallback
+                      ? 'Do not send: draft from template'
+                      : 'Copy Full Proposal'}
+                </span>
               </button>
             </div>
           </div>
