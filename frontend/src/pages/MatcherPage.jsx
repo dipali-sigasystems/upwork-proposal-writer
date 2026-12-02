@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Search, Sparkles, Star, MapPin, Clock, ArrowRight,
+  Search, Sparkles, Star, MapPin, ArrowRight,
   Loader2, CheckCircle2, UserCheck, Briefcase,
   TrendingUp, AlertTriangle, XCircle, ChevronDown, ChevronUp,
   DollarSign, Calendar, Award, BarChart2, Target, Zap, Check, HelpCircle,
@@ -426,12 +426,6 @@ function ProfileModal({ profile, onClose, onProceedToProposal }) {
                     {profile.location}
                   </span>
                 )}
-                {profile.availability && (
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    {profile.availability}
-                  </span>
-                )}
               </div>
             </div>
           </div>
@@ -535,8 +529,20 @@ export default function MatcherPage() {
   const [jobTitle, setJobTitle] = useState('')
   const [jobDescription, setJobDescription] = useState('')
   const [requiredSkills, setRequiredSkills] = useState('')
-  const [budget, setBudget] = useState('')
+  const [budgetType, setBudgetType] = useState('hourly')
+  const [budgetMin, setBudgetMin] = useState('')
+  const [budgetMax, setBudgetMax] = useState('')
   const [deadline, setDeadline] = useState('')
+
+  const formatBudget = () => {
+    const min = budgetMin.trim()
+    const max = budgetMax.trim()
+    if (!min && !max) return ''
+    const suffix = budgetType === 'hourly' ? '/hr' : ' fixed'
+    if (min && max) return `$${min} - $${max}${suffix}`
+    return `$${min || max}${suffix}`
+  }
+  const budget = formatBudget()
 
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState(null)
@@ -550,7 +556,10 @@ export default function MatcherPage() {
     setJobTitle(sample.title)
     setJobDescription(sample.description)
     setRequiredSkills(sample.skills)
-    setBudget(sample.budget)
+    const nums = (sample.budget || '').match(/\d+/g) || []
+    setBudgetType((sample.budget || '').toLowerCase().includes('fixed') ? 'fixed' : 'hourly')
+    setBudgetMin(nums[0] || '')
+    setBudgetMax(nums[1] || '')
     toast.success(`Loaded "${sample.tag}"`)
   }
 
@@ -693,12 +702,32 @@ export default function MatcherPage() {
           </div>
           <div>
             <label className="label">Client Budget / Rate (Optional)</label>
-            <input
-              className="input"
-              placeholder="e.g. $40/hr or $1,500 fixed"
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-            />
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                className="input text-xs"
+                value={budgetType}
+                onChange={(e) => setBudgetType(e.target.value)}
+              >
+                <option value="hourly">Hourly</option>
+                <option value="fixed">Fixed</option>
+              </select>
+              <input
+                type="number"
+                min="0"
+                className="input text-xs"
+                placeholder="Min ($)"
+                value={budgetMin}
+                onChange={(e) => setBudgetMin(e.target.value)}
+              />
+              <input
+                type="number"
+                min="0"
+                className="input text-xs"
+                placeholder="Max ($)"
+                value={budgetMax}
+                onChange={(e) => setBudgetMax(e.target.value)}
+              />
+            </div>
           </div>
         </div>
 
@@ -808,7 +837,7 @@ export default function MatcherPage() {
                         <div className="bg-orange-50/80 border border-orange-200/90 rounded-xl p-3 text-xs space-y-1">
                           <div className="flex items-center gap-1.5 font-bold text-orange-950">
                             <span className="w-2 h-2 rounded-full bg-orange-500" />
-                            <span>Verified Project: {match.top_project.title}</span>
+                            <span>Verified Project: {(match.top_project.title || '').replace(/\bcopy\s+title\b/gi, '').trim()}</span>
                             {match.top_project.role && (
                               <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
                                 {match.top_project.role}

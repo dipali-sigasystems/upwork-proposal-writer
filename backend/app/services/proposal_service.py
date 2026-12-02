@@ -14,7 +14,7 @@ with target Upwork job requirements into 6 distinct winning proposal formats:
 import logging
 import json
 import re
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from app.config import settings
 from app.models import (
     ProposalGenerateRequest,
@@ -24,28 +24,201 @@ from app.models import (
     ConfidenceAssessment,
 )
 from app.services.evaluation_service import assess_proposal_confidence, evaluate_freelancer
+from app.services.decision import assess as rule_based_assess
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """You are an expert, top-rated Upwork proposal writer. Write in the freelancer's first-person voice.
 
-CRITICAL RULES:
-1. INBOX PREVIEW (LINES 1-2): Name the client's exact tools and goal immediately. Never open with generic pleasantries ("Hi! Reading through your requirements...", "You're looking for someone who...", "I hope this email finds you well").
-2. CASE STUDY PROOF: Rewrite the case study in first person in 2 sentences max with concrete numbers/outcomes. Do not paste raw problem/solution text or end with trailing "..".
-3. IMPLEMENTATION PLAN: Provide a 3-step plan specific to THIS job (referencing the client's APIs, data flow, or tools). Omit only if format is "concise".
-4. TESTIMONIAL: Quote the testimonial in full only if concise and relevant; otherwise omit. Never truncate with "...".
-5. NATURAL SKILLS: Mention 2-3 skills naturally inside the solution context. Never list them as raw keywords.
-6. DIAGNOSTIC QUESTION: Ask ONE smart technical question about their current setup/stack.
-7. SOFT CTA: End with a low-friction invitation to a 10-minute call.
-8. FORMAT SPECIFICS:
-   - "concise": Under 100 words. Direct value proposition, no plan list, zero filler.
-   - "problem_solution": Diagnoses their core bottleneck, outlines the fix, then a 3-step execution plan.
-   - "proof_first": Opens immediately with your case-study numbers and past result, then bridges into their scope.
-   - "question_led": Opens with 2 smart technical questions about their workflow, proving you understand the nuances.
-   - "formal": Structured, enterprise-grade, addressing scalability, error boundaries, security, and milestones.
-   - "agency": Pitch as the lead specialist backed by the agency (SiGa Systems), emphasizing continuity and delivery guarantee.
-9. SCREENING QUESTIONS: Answer each question directly in 1-2 sentences with relevant proof.
-"""
+def _parse_budget_number(val: Optional[str]) -> Optional[float]:
+    """Parse numeric dollar value from strings like '$45/hr' or '$1,500'."""
+    if not val:
+        return None
+    m = re.search(r"[\$]?(\d[\d,]*(?:\.\d+)?)", str(val))
+    if m:
+        try:
+            return float(m.group(1).replace(",", ""))
+        except Exception:
+            return None
+    return None
+
+
+def _extract_requirements_from_desc(desc: str) -> List[str]:
+    """Extract requirement sentences from job description."""
+    lines = [l.strip("-*• \t\r") for l in re.split(r"[\n\r]+|[.!?]\s+", desc or "") if l.strip("-*• \t\r")]
+    return [l for l in lines if len(l.split()) >= 3][:8]
+
+
+def _build_rule_based_assessment(
+    request: ProposalGenerateRequest,
+    profile: ProfileBase,
+    proposal_text: str,
+    matched_projects: Optional[List[Dict[str, Any]]] = None,
+    portfolio_projects: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Single source of truth: run evaluate_freelancer() + assess_proposal_confidence()."""
+    freelancer_dict = profile.model_dump() if hasattr(profile, "model_dump") else profile.dict()
+    eval_res = evaluate_freelancer(
+        job_title=request.job_title,
+        job_description=request.job_description,
+        freelancer=freelancer_dict,
+        portfolio_projects=portfolio_projects or matched_projects or [],
+        required_skills=request.required_skills,
+        budget_or_rate=request.budget_or_rate,
+        deadline=request.deadline,
+        debug=False,
+    )
+    conf = assess_proposal_confidence(eval_res, proposal_text)
+    score = round(float(eval_res.get("final_score", 0.0)), 1)
+    gaps = eval_res.get("experience_gaps") or []
+
+    # Derive decision & confidence consistently from the unified score and gap count
+    if score >= 80.0 and len(gaps) == 0 and len(conf.get("concerns", [])) == 0:
+        conf["decision"] = "Send"
+        conf["confidence_level"] = "High"
+    elif score >= 50.0:
+        conf["decision"] = "Send with Modifications"
+        if score >= 80.0 and len(gaps) == 0:
+            conf["confidence_level"] = "High"
+    else:
+        conf["decision"] = "Do Not Send"
+        conf["confidence_level"] = "Low"
+
+    conf["suitability_score"] = score
+    conf["fit_score"] = score
+    conf["modifications"] = conf.get("suggested_modifications", [])
+    return conf
+
+SYSTEM_PROMPT = """You are an expert Upwork proposal writer. Write as the freelancer, first person, to win a reply.
+HARD RULES:
+1. Obey the FORMAT SPEC and WORD LIMIT exactly.
+2. Use the PRIMARY CASE STUDY as proof. Copy at least 2 of its real metrics exactly. Never invent numbers, clients or tools.
+3. Use the job's own nouns (tools, data, features) in every section. If a sentence could fit a different job post, rewrite it.
+4. If the job asks for something the freelancer has proof of, state it with proof. Only address a gap if one really exists.
+5. If the freelancer's rate is above the client budget, acknowledge it in one sentence and offer milestone-based pricing. Never apologize or discount. If within budget, do not mention price.
+6. End with ONE specific technical question about the client's setup. Never end with "let me know if you're open to a chat".
+7. The first 2 lines are the inbox preview: open with the result or the client's problem. Never open by repeating the job title.
+8. Banned phrases: caught my attention, this exact bottleneck, reliable scalable, fragile patch, I specialize in, I'm excited, perfect fit, rest assured, I solve regularly, third-party integrations, zero ramp-up.
+9. Plain text only. No emojis, markdown or bold.
+10. Return only the proposal text. If screening questions exist, add an "Answers" section: one answer per question, max 40 words, one metric each."""
+
+FORMAT_SPECS: Dict[str, Dict[str, Any]] = {
+    "concise": {
+        "max_words": 100,
+        "spec": "No greeting. Line 1: result + metric. Line 2: what you build first. One-line budget note. End with a question.",
+    },
+    "problem_solution": {
+        "max_words": 150,
+        "spec": "Line 1: the client's core problem. Then the solution using the case study with metrics. Then 3 numbered steps using the job's own nouns. Budget note. End with a question.",
+    },
+    "proof_first": {
+        "max_words": 120,
+        "spec": "Open with the 2 strongest metrics. Connect to the job. One plan line. Budget note. End with a question.",
+    },
+    "question_led": {
+        "max_words": 120,
+        "spec": "Open with 2 sharp technical questions about their setup. Then 2 lines of proof with metrics. Budget note.",
+    },
+    "formal": {
+        "max_words": 220,
+        "spec": "Sections: Understanding, Approach, Security & Testing, Milestones. Professional tone. Include metrics and budget note.",
+    },
+    "enterprise": {
+        "max_words": 220,
+        "spec": "Sections: Understanding, Approach, Security & Testing, Milestones. Professional tone. Include metrics and budget note.",
+    },
+    "agency": {
+        "max_words": 150,
+        "spec": "Lead-engineer tone backed by the SiGa engineering team. Mention the zero-downtime guarantee once. Include metrics and budget note.",
+    },
+}
+
+BANNED_PHRASES = [
+    "caught my attention",
+    "this exact bottleneck",
+    "reliable, scalable",
+    "reliable scalable",
+    "fragile patch",
+    "i specialize in",
+    "i'm excited",
+    "perfect fit",
+    "rest assured",
+    "i solve regularly",
+    "third-party integrations",
+    "zero ramp-up",
+]
+
+
+def _rank_projects_by_skill_overlap(
+    projects: Optional[List[Dict[str, Any]]],
+    job_title: str,
+    job_description: str,
+    required_skills: Optional[List[str]] = None,
+) -> List[Dict[str, Any]]:
+    """Rank portfolio projects by direct skill/keyword overlap with the job."""
+    if not projects:
+        return []
+    job_text = f"{job_title} {job_description} {' '.join(required_skills or [])}".lower()
+    job_tokens = set(re.findall(r"[a-z0-9\.\+#]{2,}", job_text))
+
+    def _score(proj: Dict[str, Any]) -> Tuple[int, int]:
+        proj_skills = {str(s).strip().lower() for s in (proj.get("skills") or []) if str(s).strip()}
+        skill_hits = sum(1 for s in proj_skills if s in job_text)
+        proj_text = f"{proj.get('title', '')} {proj.get('project_description', '')} {proj.get('project_overview', '')}".lower()
+        proj_tokens = set(re.findall(r"[a-z0-9\.\+#]{3,}", proj_text))
+        token_hits = len(job_tokens & proj_tokens)
+        return (skill_hits, token_hits)
+
+    return sorted(projects, key=_score, reverse=True)
+
+
+def _extract_short_metrics(projects: Optional[List[Dict[str, Any]]]) -> List[str]:
+    """Extract short metric tokens (e.g. '2M+', '320ms', '96%', '4x') from case studies."""
+    if not projects:
+        return []
+    text = " ".join(
+        f"{p.get('project_description', '')} {p.get('project_overview', '')} {p.get('measurable_outcome', '')}"
+        for p in projects
+    )
+    matches = re.findall(r"\$?\d+(?:[.,]\d+)?[kKmMbB]?\+?%?(?:ms|s|x)?", text)
+    seen: List[str] = []
+    for m in matches:
+        # Keep meaningful metrics (numbers with units/symbols or >= 2 chars)
+        if any(c in m for c in ("%", "$", "+", "x", "m", "M", "k", "K", "s")) and m not in seen:
+            seen.append(m)
+    return seen[:6]
+
+
+def validate_proposal(text: str, max_words: int, metrics: List[str]) -> List[str]:
+    """Validate generated proposal against word limit, case-study metrics, banned phrases, and closing question."""
+    low = (text or "").lower()
+    body = (text or "").split("Answers")[0]
+    words = len(body.split())
+    errors: List[str] = []
+    if words > max_words:
+        errors.append(f"Over {max_words} words ({words}). Cut it.")
+    if len(metrics) >= 2 and sum(m.lower() in low for m in metrics) < 2:
+        errors.append(f"Include at least 2 exact metrics ({', '.join(metrics[:4])}).")
+    if any(b in low for b in BANNED_PHRASES):
+        errors.append("Remove banned phrases.")
+    if "example.com" in low or "[" in (text or ""):
+        errors.append("Remove placeholder links or brackets ('example.com', '[').")
+    if "?" not in body[-250:]:
+        errors.append("End with one technical question.")
+    return errors
+
+
+def _clean_job_title(title: str) -> str:
+    """
+    Strip common job-post filler prefixes so they don't appear awkwardly in hook sentences.
+    e.g. "Looking for n8n specialist" → "n8n specialist"
+    """
+    import re as _re
+    return _re.sub(
+        r"^(looking\s+for|need\s+(a\s+|an\s+)?|seeking\s+(a\s+|an\s+)?|wanted:\s*|hiring\s+(a\s+|an\s+)?|we\s+need\s+(a\s+|an\s+)?)",
+        "",
+        title.strip(),
+        flags=_re.IGNORECASE,
+    ).strip().rstrip(",;:")
 
 
 def _generate_format_hook(
@@ -58,12 +231,16 @@ def _generate_format_hook(
 ) -> str:
     """Generates an inbox-preview opening hook (first 2 lines) tailored to the proposal format."""
     f = (format_type or "problem_solution").lower()
+    # Clean filler prefixes so hooks don't read "I can build your Looking for ..."
+    job_title = _clean_job_title(job_title)
 
     if f == "proof_first" and top_project_metric:
         return f"On a project very similar to your {job_title}, I delivered: {top_project_metric}. I can apply the exact same architecture to get this built for you."
 
     if f == "concise":
-        return f"I can build your {job_title} using {skills_str} cleanly and quickly — with zero ramp-up time needed."
+        if top_project_metric:
+            return f"On {top_project_title}, I delivered {top_project_metric} using {skills_str}."
+        return f"I can ship the {skills_str} workflow for your scope cleanly."
 
     if f == "question_led":
         return f"For your {job_title}, are you currently using existing webhooks or starting from scratch? Getting that piece right from day one will save weeks of refactoring."
@@ -76,7 +253,7 @@ def _generate_format_hook(
         return f"As lead engineer with {ag}, I can take complete ownership of your {job_title} backed by our dedicated QA and engineering team."
 
     # Default: problem_solution
-    return f"Your post for '{job_title}' caught my attention because this exact bottleneck is something I solve regularly using {skills_str}."
+    return f"For your {job_title} scope, the core challenge is keeping {skills_str} reliable in production."
 
 
 def generate_heuristic_proposal(
@@ -90,7 +267,10 @@ def generate_heuristic_proposal(
     Works offline with zero external dependencies.
     """
     matched_projects = matched_projects or []
-    skills_sample = ", ".join(profile.skills[:4]) if profile.skills else "modern software development"
+    job_text_lower = f"{request.job_title} {request.job_description} {' '.join(request.required_skills or [])}".lower()
+    job_matched_skills = [s for s in (profile.skills or []) if s.lower() in job_text_lower]
+    selected_skills = job_matched_skills[:5] if job_matched_skills else (profile.skills or [])[:4]
+    skills_sample = ", ".join(selected_skills) if selected_skills else "modern software development"
     fmt = (request.proposal_format or "problem_solution").lower()
     tone = request.tone or "confident"
 
@@ -123,8 +303,24 @@ def generate_heuristic_proposal(
         bullets = emp.get("bullets", [])
         top_project_desc = bullets[0] if bullets else emp.get("description", "")
 
+    # Extract short metrics & budget/rate note
+    case_metrics = _extract_short_metrics(matched_projects or portfolio_projects)
+    if case_metrics and not top_project_metric:
+        top_project_metric = ", ".join(case_metrics[:3])
+
+    budget_num = _parse_budget_number(request.budget_or_rate)
+    rate_note = ""
+    if budget_num and profile.hourly_rate and profile.hourly_rate > budget_num:
+        rate_note = (
+            f"My standard rate is ${profile.hourly_rate:g}/hr, above your ${budget_num:g}/hr target, "
+            f"so I can structure delivery around fixed-price milestones."
+        )
+
     agency_name = getattr(profile, "agency", "SiGa Systems") or "SiGa Systems"
-    hook = _generate_format_hook(fmt, request.job_title, skills_sample, top_project_title, top_project_desc[:120], agency_name)
+    hook = _generate_format_hook(fmt, request.job_title, skills_sample, top_project_title, top_project_metric or top_project_desc[:120], agency_name)
+
+    if top_project_desc:
+        top_project_desc = top_project_desc.strip().rstrip(".")
 
     # Build format-specific body
     body_paragraphs: List[str] = [hook]
@@ -142,9 +338,10 @@ def generate_heuristic_proposal(
         # Short & Punchy (<100 words)
         if proof_text:
             body_paragraphs.append(proof_text)
+        if rate_note:
+            body_paragraphs.append(rate_note)
         body_paragraphs.append(
-            f"Which specific endpoints or workflow triggers are highest priority for you? "
-            f"Would you be open to a quick 10-minute chat this week to kick this off?\n\nBest,\n{profile.name}"
+            f"Which specific endpoints or data pipelines are highest priority for phase one?\n\nBest,\n{profile.name}"
         )
 
     elif fmt == "proof_first":
@@ -240,6 +437,9 @@ def generate_heuristic_proposal(
         )
 
     proposal_text = "\n\n".join([p for p in body_paragraphs if p.strip()])
+    # Sanitize typography artifacts
+    proposal_text = re.sub(r"\.{2,}", ".", proposal_text)
+    proposal_text = re.sub(r"[ \t]{2,}", " ", proposal_text)
 
     # Screening answers
     screening_answers: List[ScreeningAnswer] = []
@@ -261,24 +461,15 @@ def generate_heuristic_proposal(
                 ans = f"Yes, definitely. With hands-on experience across {skills_sample}, I prioritize clean error boundaries, reliability, and clear communication throughout."
             screening_answers.append(ScreeningAnswer(question=q_clean, answer=ans))
 
-    # Compute Confidence Assessment & Decision Card
+    # Compute Proposal Assessment & Decision Card (decision.py rule-based)
     confidence_data = None
+    assessment_raw = {}
     try:
-        profile_dict = profile.model_dump() if hasattr(profile, "model_dump") else profile.dict()
-        job_input_dict = {
-            "job_title": request.job_title,
-            "job_description": request.job_description,
-            "screening_questions": request.screening_questions,
-            "budget_or_rate": request.budget_or_rate,
-            "deadline": request.deadline,
-            "required_skills": request.required_skills,
-        }
-        assessment_raw = assess_proposal_confidence(
-            evaluation=None,
+        assessment_raw = _build_rule_based_assessment(
+            request=request,
+            profile=profile,
             proposal_text=proposal_text,
-            profile=profile_dict,
-            job_input=job_input_dict,
-            portfolio_projects=portfolio_projects,
+            matched_projects=matched_projects,
         )
         confidence_data = ConfidenceAssessment(**assessment_raw)
     except Exception as conf_err:
@@ -294,6 +485,7 @@ def generate_heuristic_proposal(
         cited_projects=matched_projects,
         model_used="Heuristic Copywriting Engine (Multi-Format)",
         confidence_assessment=confidence_data,
+        assessment=assessment_raw,
     )
 
 
@@ -320,151 +512,149 @@ def generate_upwork_proposal(
     except Exception as e:
         logger.warning(f"Failed to query matching portfolio for proposal: {e}")
 
-    if not settings.HF_TOKEN:
-        logger.info("HF_TOKEN not set; utilizing multi-format heuristic proposal engine.")
-        return generate_heuristic_proposal(request, profile, matched_projects, portfolio_projects)
+    # Rank available projects by direct skill/keyword overlap with the job
+    ranked_pool = _rank_projects_by_skill_overlap(
+        portfolio_projects or matched_projects,
+        request.job_title,
+        request.job_description,
+        request.required_skills,
+    )
+    if ranked_pool:
+        matched_projects = ranked_pool[:1]
 
     try:
-        from huggingface_hub import InferenceClient
-        client = InferenceClient(token=settings.HF_TOKEN)
+        from app.services.llm_client import chat_complete
 
-        agency_str = f"{profile.agency} ({profile.job_success_score})" if getattr(profile, "agency", None) else "SiGa Systems"
         fmt = (request.proposal_format or "problem_solution").lower()
+        fmt_cfg = FORMAT_SPECS.get(fmt, FORMAT_SPECS["problem_solution"])
+        max_words = fmt_cfg["max_words"]
+        case_metrics = _extract_short_metrics(matched_projects or portfolio_projects)
 
-        # Format case study proof into prompt context
-        case_study_context = ""
-        if matched_projects:
-            case_study_context = "PROVEN CASE STUDIES TO CITE:\n"
-            for p in matched_projects:
-                case_study_context += (
-                    f"- Project: '{p.get('title')}'\n"
-                    f"  Role: {p.get('role', 'N/A')}\n"
-                    f"  Description: {p.get('project_description', '')}\n"
-                    f"  Skills: {', '.join(p.get('skills', []))}\n"
-                    f"  Overview: {p.get('project_overview', '')}\n"
-                    f"  Related Builds: {p.get('related_builds', '')}\n"
-                )
+        primary = matched_projects[0] if matched_projects else {}
+        budget_num = _parse_budget_number(request.budget_or_rate)
+        if budget_num and profile.hourly_rate and profile.hourly_rate > budget_num:
+            rate_note = f"Freelancer rate ${profile.hourly_rate:g}/hr is above client budget ${budget_num:g}/hr: offer milestone-based pricing."
+        elif budget_num:
+            rate_note = "Rate is within budget: do not mention price."
+        else:
+            rate_note = "No budget specified: do not mention price."
 
-        profile_context = (
-            f"Freelancer Name: {profile.name}\n"
-            f"Headline: {profile.title}\n"
-            f"Hourly Rate: ${profile.hourly_rate}/hr\n"
-            f"Location: {getattr(profile, 'location', '')}\n"
-            f"Agency & JSS: {agency_str}\n"
-            f"Skills: {', '.join(profile.skills)}\n"
-            f"Bio: {profile.bio}\n"
-            f"{case_study_context}\n"
-        )
+        tech_skills = [
+            s for s in (profile.skills or [])
+            if s.lower() in f"{request.job_title} {request.job_description} {' '.join(request.required_skills or [])}".lower()
+        ] or (profile.skills or [])[:5]
 
-        job_context = (
-            f"Job Title: {request.job_title}\n"
-            f"Job Description: {request.job_description}\n"
-            f"Target Proposal Format: {fmt}\n"
-            f"Requested Tone: {request.tone}\n"
-        )
-        if request.screening_questions:
-            job_context += "Screening Questions:\n" + "\n".join(
-                f"{i+1}. {q}" for i, q in enumerate(request.screening_questions)
-            )
-
-        user_prompt = (
-            f"{profile_context}\n\n{job_context}\n\n"
-            f"Write a winning Upwork proposal in the '{fmt}' format. "
-            "Follow the critical rules: punchy inbox preview hook in lines 1-2, first-person case study metrics, "
-            "and natural answers to screening questions if provided. "
-            "Output strictly in JSON format:\n"
-            "{\n"
-            '  "hook": "Opening 1-2 punchy lines for inbox preview",\n'
-            '  "proposal": "Complete proposal text",\n'
-            '  "screening_answers": [\n'
-            '    {"question": "question text", "answer": "friendly, direct answer based on background and project metrics"}\n'
-            "  ]\n"
-            "}"
-        )
-
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt}
-        ]
-
-        logger.info(f"Dispatching proposal generation request to Hugging Face: {settings.HF_GENERATION_MODEL} (Format: {fmt})")
-        response = client.chat.completions.create(
-            model=settings.HF_GENERATION_MODEL,
-            messages=messages,
-            max_tokens=900,
-            temperature=0.7,
-            
-        )
-
-        raw_output = response.choices[0].message.content or ""
-
-        proposal_candidate_text = raw_output
-
-        # Extract JSON using regular expressions
-        json_match = re.search(r"\{.*\}", raw_output, re.DOTALL)
-        data = {}
-        if json_match:
-            try:
-                data = json.loads(json_match.group(0))
-                if isinstance(data, dict) and data.get("proposal"):
-                    proposal_candidate_text = data.get("proposal")
-            except Exception as parse_err:
-                logger.warning(f"Failed to parse LLM JSON response: {parse_err}")
-
-        # Compute Confidence Assessment & Decision Card for LLM generated proposal
-        confidence_data = None
+        # Compute unified gaps so the LLM prompt addresses real gaps (if any)
+        gap_note = "None"
         try:
-            profile_dict = profile.model_dump() if hasattr(profile, "model_dump") else profile.dict()
-            job_input_dict = {
-                "job_title": request.job_title,
-                "job_description": request.job_description,
-                "screening_questions": request.screening_questions,
-                "budget_or_rate": request.budget_or_rate,
-                "deadline": request.deadline,
-                "required_skills": request.required_skills,
-            }
-            assessment_raw = assess_proposal_confidence(
-                evaluation=None,
-                proposal_text=proposal_candidate_text,
-                profile=profile_dict,
-                job_input=job_input_dict,
-                portfolio_projects=portfolio_projects,
+            eval_for_gaps = evaluate_freelancer(
+                job_title=request.job_title,
+                job_description=request.job_description,
+                freelancer=profile.model_dump() if hasattr(profile, "model_dump") else profile.dict(),
+                portfolio_projects=portfolio_projects or matched_projects or [],
+                required_skills=request.required_skills,
+                budget_or_rate=request.budget_or_rate,
+                deadline=request.deadline,
+                debug=False,
+            )
+            gaps = eval_for_gaps.get("experience_gaps") or []
+            if gaps:
+                gap_note = "; ".join(gaps[:2])
+        except Exception:
+            pass
+
+        questions_str = "\n".join(f"{i+1}. {q}" for i, q in enumerate(request.screening_questions)) if request.screening_questions else "none"
+        user_prompt = (
+            f"FORMAT: {fmt}\n"
+            f"FORMAT SPEC: {fmt_cfg['spec']}\n"
+            f"WORD LIMIT: {max_words}\n\n"
+            f"FREELANCER: {profile.name}, {profile.title}, ${profile.hourly_rate:g}/hr\n\n"
+            f"JOB TITLE: {_clean_job_title(request.job_title)}\n"
+            f"JOB DESCRIPTION: {request.job_description}\n"
+            f"CLIENT BUDGET: {request.budget_or_rate or 'Not specified'}\n"
+            f"SCREENING QUESTIONS: {questions_str}\n\n"
+            f"PRIMARY CASE STUDY:\n"
+            f"Name: {primary.get('title', 'None')}\n"
+            f"Problem: {primary.get('problem_statement') or primary.get('project_overview', '')}\n"
+            f"Solution: {primary.get('project_description', '')}\n"
+            f"Metrics (use exactly): {', '.join(case_metrics) if case_metrics else 'None (use real deliverables, do not invent numbers)'}\n\n"
+            f"TECH SKILLS TO MENTION: {', '.join(tech_skills)}\n"
+            f"GAP TO ADDRESS: {gap_note}\n"
+            f"RATE NOTE: {rate_note}\n\n"
+            "Write the proposal now."
+        )
+
+        used_model = settings.GEMINI_MODEL
+
+        def _invoke_llm(prompt_text: str) -> str:
+            nonlocal used_model
+            msgs = [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt_text},
+            ]
+            raw, model_name, err = chat_complete(msgs, max_tokens=900, temperature=0.4)
+            if not raw:
+                raise RuntimeError(err or "Groq call returned empty response.")
+            if model_name:
+                used_model = model_name
+            return raw
+
+        proposal_candidate_text = _invoke_llm(user_prompt)
+
+        errors = validate_proposal(proposal_candidate_text, max_words, case_metrics)
+        if errors:
+            logger.info(f"Retrying proposal generation to fix validation issues: {errors}")
+            retry_prompt = (
+                user_prompt
+                + "\n\nFIX THESE ISSUES:\n- "
+                + "\n- ".join(errors)
+                + f"\n\nPrevious draft:\n{proposal_candidate_text}"
+            )
+            proposal_candidate_text = _invoke_llm(retry_prompt)
+
+        # Split optional Answers section if screening questions were provided
+        main_body = proposal_candidate_text
+        answers: List[ScreeningAnswer] = []
+        if request.screening_questions and "Answers" in proposal_candidate_text:
+            parts = proposal_candidate_text.split("Answers", 1)
+            main_body = parts[0].strip()
+            ans_lines = [l.strip("-•* \t") for l in parts[1].strip().splitlines() if l.strip()]
+            for i, q in enumerate(request.screening_questions):
+                ans_text = ans_lines[i] if i < len(ans_lines) else ""
+                if ans_text:
+                    answers.append(ScreeningAnswer(question=q, answer=ans_text))
+
+        confidence_data = None
+        assessment_raw = {}
+        try:
+            assessment_raw = _build_rule_based_assessment(
+                request=request,
+                profile=profile,
+                proposal_text=main_body,
+                matched_projects=matched_projects,
             )
             confidence_data = ConfidenceAssessment(**assessment_raw)
         except Exception as conf_err:
             logger.warning(f"Failed to generate confidence assessment: {conf_err}")
 
-        if data and isinstance(data, dict):
-            answers = [
-                ScreeningAnswer(
-                    question=str(item.get("question", "")),
-                    answer=str(item.get("answer", ""))
-                )
-                for item in data.get("screening_answers", [])
-            ]
-            return ProposalGenerateResponse(
-                proposal_format=fmt,
-                proposal=data.get("proposal", raw_output),
-                hook=data.get("hook", ""),
-                solution_summary=f"AI-synthesized custom {fmt} proposal",
-                call_to_action="Friendly discovery call pitch included in proposal.",
-                screening_answers=answers,
-                cited_projects=matched_projects,
-                model_used=settings.HF_GENERATION_MODEL,
-                confidence_assessment=confidence_data,
-            )
-
-        # Fallback to plain text if JSON formatting failed
         return ProposalGenerateResponse(
             proposal_format=fmt,
-            proposal=raw_output,
-            hook=raw_output.split("\n")[0] if raw_output else "",
-            screening_answers=[],
+            proposal=main_body,
+            hook="\n".join(main_body.splitlines()[:2]).strip(),
+            solution_summary=f"AI-synthesized custom {fmt} proposal",
+            call_to_action="Technical closing question included in proposal.",
+            screening_answers=answers,
             cited_projects=matched_projects,
-            model_used=settings.HF_GENERATION_MODEL,
+            model_used=used_model,
             confidence_assessment=confidence_data,
+            assessment=assessment_raw,
+            ai_fallback=False,
+            ai_error=None,
         )
 
     except Exception as e:
-        logger.error(f"Hugging Face proposal inference error: {e}. Falling back to multi-format heuristic engine.")
-        return generate_heuristic_proposal(request, profile, matched_projects, portfolio_projects)
+        logger.error(f"Groq proposal generation failed: {e}")
+        fallback = generate_heuristic_proposal(request, profile, matched_projects, portfolio_projects)
+        fallback.ai_fallback = True
+        fallback.ai_error = str(e)
+        return fallback

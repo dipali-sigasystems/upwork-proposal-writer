@@ -175,7 +175,6 @@ def seed_sample_profiles() -> List[ProfileResponse]:
             total_earnings="$100+",
             total_jobs=1,
             total_hours="26,330 agency hours",
-            availability="More than 30 hrs/week",
             response_time="0-4 hours",
             languages=["English: Native or Bilingual", "Marathi: Native or Bilingual", "Hindi: Fluent"],
             working_style=["Clear Communicator", "Detail Oriented"],

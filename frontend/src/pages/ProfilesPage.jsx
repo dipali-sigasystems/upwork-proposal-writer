@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Users, Plus, Trash2, Loader2, RefreshCw, ChevronDown, ChevronUp, Sparkles,
   MapPin, Clock, Star, Award, Briefcase, FileText, ExternalLink, TrendingUp, X,
-  Pencil, Search, Tag, Filter, CheckCircle2, Send, AlertCircle
+  Pencil, Search, Tag, CheckCircle2, Send, AlertCircle
 } from 'lucide-react'
 import {
   getProfiles, deleteProfile, seedProfiles, createProfile, updateProfile, parseRawUpworkProfile,
@@ -22,7 +22,6 @@ export default function ProfilesPage() {
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all') // all, available, busy, unavailable
   const [selectedSkillFilter, setSelectedSkillFilter] = useState('')
 
   // Edit Profile Modal
@@ -131,7 +130,7 @@ export default function ProfilesPage() {
       .slice(0, 10)
   }, [profiles])
 
-  // Filter profiles based on search query, availability status, and skill filter
+  // Filter profiles based on search query and skill filter
   const filteredProfiles = useMemo(() => {
     return profiles.filter((p) => {
       const q = searchQuery.trim().toLowerCase()
@@ -143,40 +142,13 @@ export default function ProfilesPage() {
         p.location?.toLowerCase().includes(q)
       )
 
-      const status = p.availability_status || 'available'
-      const matchesStatus = statusFilter === 'all' || status === statusFilter
-
       const matchesSkill = !selectedSkillFilter || (
         p.skills?.some((s) => s.toLowerCase() === selectedSkillFilter.toLowerCase())
       )
 
-      return matchesSearch && matchesStatus && matchesSkill
+      return matchesSearch && matchesSkill
     })
-  }, [profiles, searchQuery, statusFilter, selectedSkillFilter])
-
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'busy':
-        return {
-          label: 'Partially Booked',
-          badgeClass: 'bg-amber-50 text-amber-700 border-amber-200/90',
-          dotClass: 'bg-amber-500',
-        }
-      case 'unavailable':
-        return {
-          label: 'Unavailable',
-          badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
-          dotClass: 'bg-slate-400',
-        }
-      case 'available':
-      default:
-        return {
-          label: 'Available Now',
-          badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/90',
-          dotClass: 'bg-emerald-500 animate-pulse',
-        }
-    }
-  }
+  }, [profiles, searchQuery, selectedSkillFilter])
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
@@ -185,7 +157,7 @@ export default function ProfilesPage() {
         <div>
           <h1 className="page-title">Team Freelancer Profiles</h1>
           <p className="page-subtitle">
-            Manage your team members, availability status, specialized roles, and portfolio case studies.
+            Manage your team members, specialized roles, and portfolio case studies.
           </p>
         </div>
 
@@ -246,21 +218,6 @@ export default function ProfilesPage() {
                 </button>
               )}
             </div>
-
-            {/* Status Filter Dropdown */}
-            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-              <Filter className="w-3.5 h-3.5 text-slate-400" />
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="input text-xs py-2 w-full sm:w-44"
-              >
-                <option value="all">All Statuses ({profiles.length})</option>
-                <option value="available">Available Now</option>
-                <option value="busy">Partially Booked</option>
-                <option value="unavailable">Unavailable</option>
-              </select>
-            </div>
           </div>
 
           {/* Quick Skill Filter Chips */}
@@ -316,7 +273,7 @@ export default function ProfilesPage() {
           <p className="font-bold text-slate-700 text-sm">No freelancers matched your filter</p>
           <p className="text-xs text-slate-500">Try clearing your search query or skill filter.</p>
           <button
-            onClick={() => { setSearchQuery(''); setStatusFilter('all'); setSelectedSkillFilter('') }}
+            onClick={() => { setSearchQuery(''); setSelectedSkillFilter('') }}
             className="btn-secondary text-xs mt-2"
           >
             Reset Filters
@@ -327,7 +284,6 @@ export default function ProfilesPage() {
           {filteredProfiles.map((p, i) => {
             const caseStudies = portfolioByProfile[p.id] || []
             const isLoadingCases = loadingPortfolio[p.id]
-            const statusInfo = getStatusBadge(p.availability_status)
 
             return (
               <div key={p.id} className="card-hover p-6">
@@ -339,12 +295,6 @@ export default function ProfilesPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-bold text-slate-900 text-base">{p.name}</h3>
-
-                        {/* Availability Status Badge */}
-                        <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold border px-2 py-0.5 rounded-full ${statusInfo.badgeClass}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
-                          {statusInfo.label}
-                        </span>
 
                         {/* Specialized Role Tag */}
                         {p.specialized_role && (
@@ -377,10 +327,10 @@ export default function ProfilesPage() {
                         {p.job_success_score && (
                           <span className="text-green-600 font-semibold">{p.job_success_score}</span>
                         )}
-                        {(p.availability || p.total_hours) && (
+                        {p.total_hours && (
                           <span className="flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5 text-slate-400" />
-                            {p.availability || p.total_hours}
+                            {p.total_hours}
                           </span>
                         )}
                       </div>
@@ -708,8 +658,6 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
     title: profile.title || '',
     specialized_role: profile.specialized_role || '',
     hourly_rate: profile.hourly_rate || '',
-    availability_status: profile.availability_status || 'available',
-    availability: profile.availability || 'More than 30 hrs/week',
     location: profile.location || '',
     agency: profile.agency || '',
     bio: profile.bio || '',
@@ -775,8 +723,6 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
         title: form.title.trim(),
         specialized_role: form.specialized_role.trim(),
         hourly_rate: parseFloat(form.hourly_rate) || 0,
-        availability_status: form.availability_status,
-        availability: form.availability.trim(),
         location: form.location.trim(),
         agency: form.agency.trim(),
         bio: form.bio.trim(),
@@ -876,30 +822,6 @@ function EditProfileModal({ profile, onClose, onSuccess }) {
                 placeholder="e.g. AI Automation Specialist"
                 value={form.specialized_role}
                 onChange={(e) => handleChange('specialized_role', e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="label">Availability Status</label>
-              <select
-                className="input"
-                value={form.availability_status}
-                onChange={(e) => handleChange('availability_status', e.target.value)}
-              >
-                <option value="available">Available Now</option>
-                <option value="busy">Partially Booked</option>
-                <option value="unavailable">Unavailable / Fully Booked</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="label">Weekly Capacity</label>
-              <input
-                className="input"
-                placeholder="e.g. More than 30 hrs/week"
-                value={form.availability}
-                onChange={(e) => handleChange('availability', e.target.value)}
               />
             </div>
             <div>
@@ -1339,8 +1261,6 @@ function AddProfileForm({ onSuccess }) {
     title: '',
     specialized_role: '',
     hourly_rate: '',
-    availability_status: 'available',
-    availability: 'More than 30 hrs/week',
     bio: '',
     skills: ''
   })
@@ -1358,8 +1278,6 @@ function AddProfileForm({ onSuccess }) {
         title: form.title,
         specialized_role: form.specialized_role,
         hourly_rate: parseFloat(form.hourly_rate) || 0,
-        availability_status: form.availability_status,
-        availability: form.availability,
         bio: form.bio,
         skills: form.skills.split(',').map((s) => s.trim()).filter(Boolean),
       })
@@ -1398,21 +1316,6 @@ function AddProfileForm({ onSuccess }) {
         <div>
           <label className="label">Specialized Role</label>
           <input className="input" placeholder="e.g. AI Automation" value={form.specialized_role} onChange={(e) => setForm({ ...form, specialized_role: e.target.value })} />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="label">Availability Status</label>
-          <select className="input" value={form.availability_status} onChange={(e) => setForm({ ...form, availability_status: e.target.value })}>
-            <option value="available">Available Now</option>
-            <option value="busy">Partially Booked</option>
-            <option value="unavailable">Unavailable</option>
-          </select>
-        </div>
-        <div>
-          <label className="label">Weekly Capacity</label>
-          <input className="input" placeholder="e.g. More than 30 hrs/week" value={form.availability} onChange={(e) => setForm({ ...form, availability: e.target.value })} />
         </div>
       </div>
 
