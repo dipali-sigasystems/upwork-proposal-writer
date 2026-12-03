@@ -335,3 +335,4 @@ When introducing new capabilities, strictly follow this procedure to maintain co
 
 #### Q3: How do I test the application immediately without typing an Upwork post?
 **Answer**: Click the **"Load Sample"** button in the top-right corner of the left form. Choose between a Python/FastAPI job or a React Frontend job to instantly populate requirements and see top candidate matches and generated proposals.
+>>>>>>> 4645063 (Added upwork proposal writer project)
