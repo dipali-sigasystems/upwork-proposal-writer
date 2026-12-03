@@ -114,6 +114,7 @@ def update_profile(profile_id: str, profile_update: ProfileUpdate) -> ProfileRes
         profile_update.skills is not None,
         profile_update.title is not None,
         profile_update.agency is not None,
+        profile_update.specialized_role is not None,
         profile_update.experience_summary is not None,
     ]):
         existing_dict = existing.model_dump() if hasattr(existing, "model_dump") else existing.dict()
@@ -174,7 +175,6 @@ def seed_sample_profiles() -> List[ProfileResponse]:
             total_earnings="$100+",
             total_jobs=1,
             total_hours="26,330 agency hours",
-            availability="More than 30 hrs/week",
             response_time="0-4 hours",
             languages=["English: Native or Bilingual", "Marathi: Native or Bilingual", "Hindi: Fluent"],
             working_style=["Clear Communicator", "Detail Oriented"],

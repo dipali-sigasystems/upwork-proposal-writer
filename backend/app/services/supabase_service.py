@@ -23,7 +23,11 @@ logger = logging.getLogger(__name__)
 _CACHE_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "local_profiles_cache.json")
 _CACHE_FILE = os.path.normpath(_CACHE_FILE)
 
+_PORTFOLIO_CACHE_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "local_portfolio_cache.json")
+_PORTFOLIO_CACHE_FILE = os.path.normpath(_PORTFOLIO_CACHE_FILE)
+
 _local_profiles_cache: Dict[str, Dict[str, Any]] = {}
+_local_portfolio_cache: Dict[str, Dict[str, Any]] = {}
 _supabase_connected: bool = False
 
 
@@ -54,8 +58,31 @@ def _save_cache_to_disk() -> None:
         logger.warning(f"Could not save local cache to disk: {e}")
 
 
-# Load on module import (each worker loads the shared file on startup)
+def _load_portfolio_cache_from_disk() -> None:
+    """Load portfolio projects from JSON file into in-memory dict on startup."""
+    global _local_portfolio_cache
+    try:
+        if os.path.exists(_PORTFOLIO_CACHE_FILE):
+            with open(_PORTFOLIO_CACHE_FILE, "r", encoding="utf-8") as f:
+                _local_portfolio_cache = json.load(f)
+            logger.info(f"Local portfolio cache loaded: {len(_local_portfolio_cache)} projects from {_PORTFOLIO_CACHE_FILE}")
+    except Exception as e:
+        logger.warning(f"Could not load local portfolio cache from disk: {e}")
+        _local_portfolio_cache = {}
+
+
+def _save_portfolio_cache_to_disk() -> None:
+    """Persist the in-memory portfolio cache to disk."""
+    try:
+        with open(_PORTFOLIO_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(_local_portfolio_cache, f, default=str, indent=2)
+    except Exception as e:
+        logger.warning(f"Could not save local portfolio cache to disk: {e}")
+
+
+# Load on module import (each worker loads the shared files on startup)
 _load_cache_from_disk()
+_load_portfolio_cache_from_disk()
 
 
 def _parse_vector(raw_vector: Any) -> Optional[List[float]]:
@@ -131,7 +158,6 @@ def create_profile(profile_in: ProfileCreate, embedding: List[float]) -> Profile
         "total_earnings": profile_in.total_earnings or "",
         "total_jobs": profile_in.total_jobs or 0,
         "total_hours": profile_in.total_hours or "",
-        "availability": profile_in.availability or "",
         "response_time": profile_in.response_time or "",
         "languages": profile_in.languages or [],
         "working_style": profile_in.working_style or [],
@@ -139,6 +165,7 @@ def create_profile(profile_in: ProfileCreate, embedding: List[float]) -> Profile
         "education": profile_in.education or [],
         "certifications": profile_in.certifications or [],
         "work_history": profile_in.work_history or [],
+        "employment_history": profile_in.employment_history or [],
         "testimonials": profile_in.testimonials or [],
         "embedding": embedding,
         "created_at": now_iso,
@@ -148,12 +175,20 @@ def create_profile(profile_in: ProfileCreate, embedding: List[float]) -> Profile
     supabase = get_supabase()
     if supabase is not None:
         try:
-            res = supabase.table("profiles").insert(record).execute()
+            # Columns that exist in the Supabase schema
+            # Exclude fields like 'employment_history' or 'specialized_role' if not present in schema
+            supabase_safe_record = {
+                k: v for k, v in record.items()
+                if k not in ["employment_history", "specialized_role"]
+            }
+            res = supabase.table("profiles").insert(supabase_safe_record).execute()
             if res.data and len(res.data) > 0:
                 saved = res.data[0]
-                _local_profiles_cache[profile_id] = saved
+                # Merge back full attributes into local cache
+                merged = {**record, **saved}
+                _local_profiles_cache[profile_id] = merged
                 _save_cache_to_disk()
-                return ProfileResponse(**{k: v for k, v in saved.items() if k != "embedding"})
+                return ProfileResponse(**{k: v for k, v in merged.items() if k != "embedding"})
         except Exception as e:
             logger.warning(f"Supabase insert failed ({e}). Storing in local cache.")
 
@@ -253,12 +288,17 @@ def update_profile(
     supabase = get_supabase()
     if supabase is not None:
         try:
-            res = supabase.table("profiles").update(update_data).eq("id", profile_id).execute()
+            supabase_safe_update = {
+                k: v for k, v in update_data.items()
+                if k not in ["employment_history", "specialized_role"]
+            }
+            res = supabase.table("profiles").update(supabase_safe_update).eq("id", profile_id).execute()
             if res.data and len(res.data) > 0:
                 updated = res.data[0]
-                _local_profiles_cache[profile_id] = updated
+                merged = {**_local_profiles_cache.get(profile_id, {}), **update_data, **updated}
+                _local_profiles_cache[profile_id] = merged
                 _save_cache_to_disk()
-                return ProfileResponse(**{k: v for k, v in updated.items() if k != "embedding"})
+                return ProfileResponse(**{k: v for k, v in merged.items() if k != "embedding"})
         except Exception as e:
             logger.warning(f"Supabase update failed for {profile_id}: {e}")
 
@@ -316,6 +356,7 @@ def search_matching_profiles(
     Returns:
         List[Dict[str, Any]]: Sorted candidate dictionaries with 'similarity' key.
     """
+    global _supabase_connected
     supabase = get_supabase()
     if supabase is not None:
         try:
@@ -325,6 +366,7 @@ def search_matching_profiles(
                 "match_count": match_count
             }).execute()
             if rpc_res.data:
+                _supabase_connected = True
                 return rpc_res.data
         except Exception as rpc_err:
             logger.info(f"Supabase RPC match_profiles not available ({rpc_err}); calculating client-side.")
@@ -332,6 +374,7 @@ def search_matching_profiles(
                 # Query profiles and compute similarity client-side
                 res = supabase.table("profiles").select("*").execute()
                 if res.data:
+                    _supabase_connected = True
                     scored = []
                     for row in res.data:
                         emb = _parse_vector(row.get("embedding"))
@@ -341,6 +384,7 @@ def search_matching_profiles(
                     scored.sort(key=lambda x: x["similarity"], reverse=True)
                     return scored[:match_count]
             except Exception as query_err:
+                _supabase_connected = False
                 logger.error(f"Supabase client-side search failed: {query_err}")
 
     # Local file-backed vector search fallback — reload so all workers see fresh data
@@ -354,3 +398,226 @@ def search_matching_profiles(
 
     scored.sort(key=lambda x: x["similarity"], reverse=True)
     return scored[:match_count]
+
+
+# ── Granular Portfolio Projects & Case-Studies ───────────────────────────────
+
+def create_portfolio_project(project_data: Dict[str, Any], embedding: List[float]) -> Dict[str, Any]:
+    """
+    Creates a new portfolio project record with 384d vector embedding in Supabase
+    and persists to local disk cache for offline resilience.
+    """
+    global _supabase_connected
+    _load_portfolio_cache_from_disk()
+
+    project_id = str(uuid.uuid4())
+    now_iso = datetime.utcnow().isoformat()
+    record = {
+        "id": project_id,
+        "profile_id": project_data["profile_id"],
+        "title": project_data["title"],
+        "role": project_data.get("role", ""),
+        "project_description": project_data.get("project_description", ""),
+        "skills": project_data.get("skills", []),
+        "project_overview": project_data.get("project_overview", ""),
+        "related_builds": project_data.get("related_builds", ""),
+        "live_url": project_data.get("live_url", ""),
+        "embedding": embedding,
+        "created_at": now_iso,
+        "updated_at": now_iso
+    }
+
+    # Always persist to local cache first
+    _local_portfolio_cache[project_id] = record
+    _save_portfolio_cache_to_disk()
+
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            res = supabase.table("portfolio_projects").insert(record).execute()
+            if res.data:
+                _supabase_connected = True
+                return {k: v for k, v in res.data[0].items() if k != "embedding"}
+        except Exception as e:
+            logger.warning(f"Supabase portfolio insert failed (using local cache): {e}")
+
+    return {k: v for k, v in record.items() if k != "embedding"}
+
+
+def get_portfolio_project_by_id(project_id: str) -> Optional[Dict[str, Any]]:
+    """
+    Fetches a single portfolio project by ID, checking Supabase first then local cache.
+    """
+    global _supabase_connected
+    _load_portfolio_cache_from_disk()
+
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            res = supabase.table("portfolio_projects").select("*").eq("id", project_id).execute()
+            if res.data and len(res.data) > 0:
+                _supabase_connected = True
+                return {k: v for k, v in res.data[0].items() if k != "embedding"}
+        except Exception as e:
+            logger.warning(f"Supabase fetch portfolio project {project_id} failed: {e}")
+
+    if project_id in _local_portfolio_cache:
+        return {k: v for k, v in _local_portfolio_cache[project_id].items() if k != "embedding"}
+    return None
+
+
+def update_portfolio_project(
+    project_id: str,
+    update_data: Dict[str, Any],
+    new_embedding: Optional[List[float]] = None
+) -> Optional[Dict[str, Any]]:
+    """
+    Updates an existing portfolio project in Supabase and the local cache.
+    """
+    global _supabase_connected
+    _load_portfolio_cache_from_disk()
+
+    existing = _local_portfolio_cache.get(project_id, {})
+    now_iso = datetime.utcnow().isoformat()
+
+    # Merge updates
+    updated_record = {**existing, **{k: v for k, v in update_data.items() if v is not None}}
+    updated_record["id"] = project_id
+    updated_record["updated_at"] = now_iso
+    if new_embedding is not None:
+        updated_record["embedding"] = new_embedding
+
+    allowed_keys = {
+        "id", "profile_id", "title", "role", "project_description",
+        "skills", "project_overview", "related_builds", "live_url",
+        "embedding", "created_at", "updated_at"
+    }
+    updated_record = {k: v for k, v in updated_record.items() if k in allowed_keys}
+
+    _local_portfolio_cache[project_id] = updated_record
+    _save_portfolio_cache_to_disk()
+
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            res = supabase.table("portfolio_projects").update(updated_record).eq("id", project_id).execute()
+            if res.data and len(res.data) > 0:
+                _supabase_connected = True
+                return {k: v for k, v in res.data[0].items() if k != "embedding"}
+        except Exception as e:
+            logger.warning(f"Supabase portfolio update failed (updated in local cache): {e}")
+
+    return {k: v for k, v in updated_record.items() if k != "embedding"}
+
+
+def list_portfolio_projects(profile_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """
+    Lists all portfolio case studies, optionally filtered by freelancer profile_id.
+    Falls back to local cache if Supabase is offline or empty.
+    """
+    global _supabase_connected
+    _load_portfolio_cache_from_disk()
+
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            query = supabase.table("portfolio_projects").select("*").order("created_at", desc=True)
+            if profile_id:
+                query = query.eq("profile_id", profile_id)
+            res = query.execute()
+            if res.data is not None and len(res.data) > 0:
+                _supabase_connected = True
+                return [{k: v for k, v in row.items() if k != "embedding"} for row in res.data]
+        except Exception as e:
+            logger.warning(f"Supabase list portfolio projects failed (using local cache): {e}")
+
+    # Fallback to local cache
+    results = []
+    for item in _local_portfolio_cache.values():
+        if not profile_id or item.get("profile_id") == profile_id:
+            results.append({k: v for k, v in item.items() if k != "embedding"})
+
+    results.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+    return results
+
+
+def delete_portfolio_project(project_id: str) -> bool:
+    """
+    Deletes a portfolio project by ID from both Supabase and local cache.
+    """
+    global _supabase_connected
+    _load_portfolio_cache_from_disk()
+
+    deleted = False
+    if project_id in _local_portfolio_cache:
+        del _local_portfolio_cache[project_id]
+        _save_portfolio_cache_to_disk()
+        deleted = True
+
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            supabase.table("portfolio_projects").delete().eq("id", project_id).execute()
+            _supabase_connected = True
+            deleted = True
+        except Exception as e:
+            logger.error(f"Failed to delete portfolio project {project_id} from Supabase: {e}")
+
+    return deleted
+
+
+def search_matching_portfolio(
+    query_embedding: List[float],
+    target_profile_id: Optional[str] = None,
+    match_count: int = 3
+) -> List[Dict[str, Any]]:
+    """
+    Performs vector similarity search on portfolio case studies using Supabase pgvector.
+    Falls back to local cache cosine similarity calculation.
+    """
+    global _supabase_connected
+    _load_portfolio_cache_from_disk()
+
+    supabase = get_supabase()
+    if supabase is not None:
+        try:
+            rpc_res = supabase.rpc("match_portfolio_projects", {
+                "query_embedding": query_embedding,
+                "target_profile_id": target_profile_id,
+                "match_count": match_count
+            }).execute()
+            if rpc_res.data:
+                _supabase_connected = True
+                return rpc_res.data
+        except Exception as rpc_err:
+            logger.info(f"Supabase RPC match_portfolio_projects failed ({rpc_err}); calculating client-side.")
+            try:
+                query = supabase.table("portfolio_projects").select("*")
+                if target_profile_id:
+                    query = query.eq("profile_id", target_profile_id)
+                res = query.execute()
+                if res.data:
+                    _supabase_connected = True
+                    scored = []
+                    for row in res.data:
+                        emb = _parse_vector(row.get("embedding"))
+                        if emb:
+                            sim = calculate_cosine_similarity(query_embedding, emb)
+                            scored.append({**row, "similarity": sim})
+                    scored.sort(key=lambda x: x["similarity"], reverse=True)
+                    return [{k: v for k, v in item.items() if k != "embedding"} for item in scored[:match_count]]
+            except Exception as e:
+                logger.error(f"Client-side portfolio matching failed: {e}")
+
+    # Fallback to local cache search
+    scored_local = []
+    for item in _local_portfolio_cache.values():
+        if target_profile_id and item.get("profile_id") != target_profile_id:
+            continue
+        emb = _parse_vector(item.get("embedding"))
+        if emb:
+            sim = calculate_cosine_similarity(query_embedding, emb)
+            scored_local.append({**item, "similarity": round(float(sim), 4)})
+
+    scored_local.sort(key=lambda x: x.get("similarity", 0), reverse=True)
+    return [{k: v for k, v in row.items() if k != "embedding"} for row in scored_local[:match_count]]

@@ -5,6 +5,14 @@ Initializes middleware, global exception handlers, and mounts API routers
 for Profiles, Semantic Matching, and Proposal Generation.
 """
 
+import sys
+from pathlib import Path
+
+# Ensure backend root is always in sys.path so 'app' imports work from any working directory
+_backend_root = str(Path(__file__).resolve().parent.parent)
+if _backend_root not in sys.path:
+    sys.path.insert(0, _backend_root)
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,7 +22,7 @@ import logging
 from app.config import settings
 from app.database import is_supabase_configured, get_supabase
 from app.services import supabase_service
-from app.routers import profiles, matcher, proposal
+from app.routers import profiles, matcher, proposal, portfolio, evaluator
 from app.models import SystemHealthResponse
 
 # Configure root logging
@@ -66,6 +74,8 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
 app.include_router(profiles.router)
 app.include_router(matcher.router)
 app.include_router(proposal.router)
+app.include_router(portfolio.router)
+app.include_router(evaluator.router)
 
 
 @app.get(

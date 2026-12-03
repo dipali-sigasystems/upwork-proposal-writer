@@ -11,7 +11,6 @@ export const getHealth = () => api.get('/health')
 
 // ── Profiles ──────────────────────────────────────────────────────────────────
 export const getProfiles = () => api.get('/profiles')
-export const getProfile = (id) => api.get(`/profiles/${id}`)
 export const createProfile = (data) => api.post('/profiles', data)
 export const updateProfile = (id, data) => api.put(`/profiles/${id}`, data)
 export const deleteProfile = (id) => api.delete(`/profiles/${id}`)
@@ -22,8 +21,19 @@ export const parseRawUpworkProfile = (raw_text) =>
 // ── Matcher ───────────────────────────────────────────────────────────────────
 export const matchProfiles = (data) => api.post('/match', data)
 
-// ── Proposal ──────────────────────────────────────────────────────────────────
+// ── Job Suitability Evaluator ─────────────────────────────────────────────────
+export const evaluateJob = (data) => api.post('/evaluate', data)
+
+// ── Proposal & Follow-Ups ─────────────────────────────────────────────────────
 export const generateProposal = (data) => api.post('/proposal/generate', data)
+export const generateProposalStrategy = (data) => api.post('/proposal/strategy', data)
+export const generateFollowUps = (data) => api.post('/proposal/followup', data)
+
+// ── Portfolio & Case Studies ──────────────────────────────────────────────────
+export const getPortfolioProjects = (profileId) => api.get(`/portfolio/${profileId}`)
+export const createPortfolioProject = (data) => api.post('/portfolio', data)
+export const updatePortfolioProject = (id, data) => api.put(`/portfolio/${id}`, data)
+export const deletePortfolioProject = (id) => api.delete(`/portfolio/${id}`)
 
 export default api
 

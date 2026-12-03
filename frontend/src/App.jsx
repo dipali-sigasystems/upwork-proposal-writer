@@ -2,19 +2,21 @@ import { useState, useEffect } from 'react'
 import { Routes, Route, NavLink, useLocation } from 'react-router-dom'
 import {
   Search, FileText, Users, Activity, Database, CheckCircle2,
-  XCircle, Sparkles, Bell
+  XCircle, Sparkles, Bell, MessageSquare
 } from 'lucide-react'
 import MatcherPage from './pages/MatcherPage'
 import ProposalPage from './pages/ProposalPage'
 import ProfilesPage from './pages/ProfilesPage'
 import HealthPage from './pages/HealthPage'
+import FollowUpPage from './pages/FollowUpPage'
 import { getHealth } from './services/api'
 
 const navItems = [
-  { to: '/',         icon: Search,    label: 'Find Best Match' },
-  { to: '/proposal', icon: FileText,  label: 'Write Proposal' },
-  { to: '/profiles', icon: Users,     label: 'Our Freelancers' },
-  { to: '/health',   icon: Activity,  label: 'System Status' },
+  { to: '/',         icon: Search,        label: 'Find Best Match' },
+  { to: '/proposal', icon: FileText,      label: 'Write Proposal' },
+  { to: '/followup', icon: MessageSquare, label: 'Follow-Up Messages' },
+  { to: '/profiles', icon: Users,         label: 'Our Freelancers' },
+  { to: '/health',   icon: Activity,      label: 'System Status' },
 ]
 
 export default function App() {
@@ -124,6 +126,7 @@ export default function App() {
           <Routes>
             <Route path="/"         element={<MatcherPage />} />
             <Route path="/proposal" element={<ProposalPage />} />
+            <Route path="/followup" element={<FollowUpPage />} />
             <Route path="/profiles" element={<ProfilesPage />} />
             <Route path="/health"   element={<HealthPage />} />
           </Routes>

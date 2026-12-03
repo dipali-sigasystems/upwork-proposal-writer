@@ -6,6 +6,15 @@
 -- 1. Enable pgvector extension
 CREATE EXTENSION IF NOT EXISTS vector;
 
+-- 2. Grant permissions on schema public
+GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO postgres, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO postgres, anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role;
+
 -- 2. Drop old table if re-running (safe to remove this line after first run)
 DROP TABLE IF EXISTS profiles CASCADE;
 
@@ -31,6 +40,8 @@ CREATE TABLE IF NOT EXISTS profiles (
     total_jobs INTEGER DEFAULT 0,
     total_hours TEXT DEFAULT '',
     availability TEXT DEFAULT '',
+    availability_status TEXT DEFAULT 'available',
+    specialized_role TEXT DEFAULT '',
     response_time TEXT DEFAULT '',
     languages TEXT[] DEFAULT '{}',
     working_style TEXT[] DEFAULT '{}',
@@ -116,3 +127,69 @@ $$;
 GRANT EXECUTE ON FUNCTION match_profiles TO service_role;
 GRANT EXECUTE ON FUNCTION match_profiles TO authenticated;
 GRANT EXECUTE ON FUNCTION match_profiles TO anon;
+
+-- =========================================================================
+-- 8. Portfolio Projects Table (Strict Upwork Format)
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS portfolio_projects (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    role TEXT DEFAULT '',
+    project_description TEXT NOT NULL,
+    skills TEXT[] DEFAULT '{}',
+    project_overview TEXT DEFAULT '',
+    related_builds TEXT DEFAULT '',
+    live_url TEXT DEFAULT '',
+    embedding VECTOR(384),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Permissions and RLS
+GRANT ALL ON public.portfolio_projects TO service_role;
+GRANT ALL ON public.portfolio_projects TO authenticated;
+GRANT SELECT ON public.portfolio_projects TO anon;
+ALTER TABLE portfolio_projects DISABLE ROW LEVEL SECURITY;
+
+-- 9. IVFFlat Vector Index for Sub-second Cosine Similarity Search
+DROP INDEX IF EXISTS portfolio_projects_embedding_idx;
+CREATE INDEX portfolio_projects_embedding_idx
+ON portfolio_projects
+USING ivfflat (embedding vector_cosine_ops)
+WITH (lists = 100);
+
+-- 10. Stored procedure for server-side portfolio similarity matching
+CREATE OR REPLACE FUNCTION match_portfolio_projects (
+  query_embedding VECTOR(384),
+  target_profile_id UUID DEFAULT NULL,
+  match_count INT DEFAULT 3
+)
+RETURNS TABLE (
+  id UUID,
+  profile_id UUID,
+  title TEXT,
+  role TEXT,
+  project_description TEXT,
+  skills TEXT[],
+  project_overview TEXT,
+  related_builds TEXT,
+  live_url TEXT,
+  similarity FLOAT
+)
+LANGUAGE sql STABLE
+AS $$
+  SELECT
+    p.id, p.profile_id, p.title, p.role, p.project_description, p.skills,
+    p.project_overview, p.related_builds, p.live_url,
+    1 - (p.embedding <=> query_embedding) AS similarity
+  FROM portfolio_projects p
+  WHERE p.embedding IS NOT NULL
+    AND (target_profile_id IS NULL OR p.profile_id = target_profile_id)
+  ORDER BY p.embedding <=> query_embedding ASC
+  LIMIT match_count;
+$$;
+
+GRANT EXECUTE ON FUNCTION match_portfolio_projects TO service_role;
+GRANT EXECUTE ON FUNCTION match_portfolio_projects TO authenticated;
+GRANT EXECUTE ON FUNCTION match_portfolio_projects TO anon;

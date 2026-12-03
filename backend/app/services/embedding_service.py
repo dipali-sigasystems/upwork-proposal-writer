@@ -6,9 +6,14 @@ Provides vector embedding generation using the free Sentence-Transformers model
 to the Hugging Face serverless Inference API.
 """
 
-from typing import List, Optional
-import numpy as np
+from typing import List, Optional, Any, Dict
+import math
 import logging
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
 from app.config import settings
 from app.models import ProfileBase
 
@@ -19,6 +24,7 @@ EMBEDDING_DIM: int = 384
 DEFAULT_ZERO_VECTOR: List[float] = [0.0] * EMBEDDING_DIM
 
 _model = None
+_model_failed = False
 
 
 def get_embedding_model():
@@ -26,9 +32,11 @@ def get_embedding_model():
     Lazy-loads and returns the singleton SentenceTransformer model.
     Loads locally to avoid per-request latency and external API costs.
     """
-    global _model
+    global _model, _model_failed
     if _model is not None:
         return _model
+    if _model_failed:
+        return None
 
     try:
         from sentence_transformers import SentenceTransformer
@@ -41,6 +49,7 @@ def get_embedding_model():
         logger.info("SentenceTransformer model successfully initialized.")
         return _model
     except Exception as e:
+        _model_failed = True
         logger.error(f"Failed to load local SentenceTransformer: {e}")
         return None
 
@@ -89,8 +98,11 @@ def generate_embedding(text: str) -> List[float]:
             logger.error(f"Hugging Face Inference API embedding failed: {api_err}")
 
     # Strategy 3: Safe zero-vector fallback for offline/isolated startup
-    logger.warning("All embedding strategies unavailable; returning zero-vector.")
-    return DEFAULT_ZERO_VECTOR.copy()
+    class EmbeddingError(Exception):
+        pass
+    # at the bottom of generate_embedding:
+    logger.error("All embedding strategies failed.")
+    raise EmbeddingError("Could not generate embedding")
 
 
 def build_profile_text(profile: ProfileBase) -> str:
@@ -110,6 +122,9 @@ def build_profile_text(profile: ProfileBase) -> str:
         f"Core Technical Competencies: {skills_formatted}",
         f"Executive Bio: {profile.bio}",
     ]
+
+    if getattr(profile, "specialized_role", None):
+        lines.append(f"Specialized Focus: {profile.specialized_role}")
 
     if getattr(profile, "agency", None):
         agency_info = f"Agency Affiliation: {profile.agency}"
@@ -138,15 +153,6 @@ def build_profile_text(profile: ProfileBase) -> str:
         if quotes:
             lines.append(f"Client Endorsement Highlights: {' '.join(quotes[:2])}")
 
-    if profile.portfolio_items:
-        project_entries = []
-        for p in profile.portfolio_items:
-            title = p.get("title", "Project")
-            desc = p.get("description", "")
-            tech = ", ".join(p.get("tech_stack", []))
-            project_entries.append(f"{title}: {desc} (Technologies: {tech})")
-        lines.append(f"Portfolio Evidence: {' | '.join(project_entries)}")
-
     return "\n".join(lines)
 
 
@@ -171,6 +177,33 @@ def build_job_text(job_title: str, job_description: str, required_skills: Option
     return "\n".join(sections)
 
 
+def build_project_text(
+    title: str,
+    role: Optional[str] = None,
+    project_description: Optional[str] = None,
+    skills: Optional[List[str]] = None,
+    project_overview: Optional[str] = None,
+    related_builds: Optional[str] = None,
+    **kwargs
+) -> str:
+    """
+    Builds clean semantic text representation of an individual portfolio project,
+    incorporating project title, role, project description, skills, overview, and related builds.
+    """
+    sections = [f"Project Title: {title}"]
+    if role:
+        sections.append(f"My Role: {role}")
+    if project_description:
+        sections.append(f"Project Description: {project_description}")
+    if skills:
+        sections.append(f"Skills and Deliverables: {', '.join(skills)}")
+    if project_overview:
+        sections.append(f"Project Overview: {project_overview}")
+    if related_builds:
+        sections.append(f"Related Builds & Tools: {related_builds}")
+    return "\n".join(sections)
+
+
 def calculate_cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
     """
     Computes cosine similarity between two vector lists.
@@ -185,13 +218,19 @@ def calculate_cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
 
-    a = np.asarray(vec_a, dtype=np.float32)
-    b = np.asarray(vec_b, dtype=np.float32)
+    if np is not None:
+        a = np.asarray(vec_a, dtype=np.float32)
+        b = np.asarray(vec_b, dtype=np.float32)
+        norm_a = np.linalg.norm(a)
+        norm_b = np.linalg.norm(b)
+        if norm_a == 0.0 or norm_b == 0.0:
+            return 0.0
+        return float(np.dot(a, b) / (norm_a * norm_b))
 
-    norm_a = np.linalg.norm(a)
-    norm_b = np.linalg.norm(b)
-
+    # Pure Python math fallback (zero dependency)
+    dot = sum(x * y for x, y in zip(vec_a, vec_b))
+    norm_a = math.sqrt(sum(x * x for x in vec_a))
+    norm_b = math.sqrt(sum(y * y for y in vec_b))
     if norm_a == 0.0 or norm_b == 0.0:
         return 0.0
-
-    return float(np.dot(a, b) / (norm_a * norm_b))
+    return float(dot / (norm_a * norm_b))
