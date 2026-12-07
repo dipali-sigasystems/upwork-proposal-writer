@@ -1,0 +1,7 @@
+local_*_cache.json
+tests
+__pycache__
+.pytest_cache
+Dockerfile
+.dockerignore
+.env
