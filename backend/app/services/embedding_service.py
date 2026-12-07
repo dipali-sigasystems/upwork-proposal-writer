@@ -7,6 +7,7 @@ to the Hugging Face serverless Inference API.
 """
 
 from typing import List, Optional, Any, Dict
+import os
 import math
 import logging
 
@@ -36,6 +37,8 @@ def get_embedding_model():
     if _model is not None:
         return _model
     if _model_failed:
+        return None
+    if os.getenv("USE_LOCAL_EMBEDDINGS", "true").lower() == "false":
         return None
 
     try:
@@ -81,9 +84,9 @@ def generate_embedding(text: str) -> List[float]:
     if settings.HF_TOKEN:
         try:
             import httpx
-            headers = {"Authorization": f"Bearer {settings.HF_TOKEN}"}
-            api_url = f"https://api-inference.huggingface.co/pipeline/feature-extraction/{settings.EMBEDDING_MODEL_NAME}"
-            with httpx.Client(timeout=12.0) as client:
+            headers = {"Authorization": f"Bearer {settings.HF_TOKEN}", "x-wait-for-model": "true"}
+            api_url = f"https://router.huggingface.co/hf-inference/models/{settings.EMBEDDING_MODEL_NAME}/pipeline/feature-extraction"
+            with httpx.Client(timeout=30.0) as client:
                 response = client.post(api_url, headers=headers, json={"inputs": clean_text})
                 if response.status_code == 200:
                     emb = response.json()
@@ -94,6 +97,8 @@ def generate_embedding(text: str) -> List[float]:
                         if len(emb) >= EMBEDDING_DIM:
                             return [float(x) for x in emb[:EMBEDDING_DIM]]
                         return [float(x) for x in emb] + [0.0] * (EMBEDDING_DIM - len(emb))
+                else:
+                    logger.error(f"HF API returned {response.status_code}: {response.text[:200]}")
         except Exception as api_err:
             logger.error(f"Hugging Face Inference API embedding failed: {api_err}")
 
