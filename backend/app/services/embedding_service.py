@@ -1,9 +1,9 @@
 """
-Hugging Face Embedding Service.
+Embedding Service.
 
 Provides vector embedding generation using the free Sentence-Transformers model
-('sentence-transformers/all-MiniLM-L6-v2') locally on CPU, with fallback
-to the Hugging Face serverless Inference API.
+('sentence-transformers/all-MiniLM-L6-v2') run locally on CPU through fastembed
+(ONNX runtime, no torch), with a fallback to the Hugging Face Inference API.
 """
 
 from typing import List, Optional, Any, Dict
@@ -28,10 +28,15 @@ _model = None
 _model_failed = False
 
 
+class EmbeddingError(Exception):
+    """Raised when every embedding strategy fails."""
+
+
 def get_embedding_model():
     """
-    Lazy-loads and returns the singleton SentenceTransformer model.
-    Loads locally to avoid per-request latency and external API costs.
+    Lazy-loads and returns the singleton fastembed TextEmbedding model.
+    Runs locally on CPU without torch, so it needs far less memory than
+    sentence-transformers. Set USE_LOCAL_EMBEDDINGS=false to skip it.
     """
     global _model, _model_failed
     if _model is not None:
@@ -42,18 +47,14 @@ def get_embedding_model():
         return None
 
     try:
-        from sentence_transformers import SentenceTransformer
-        logger.info(f"Loading local SentenceTransformer model: {settings.EMBEDDING_MODEL_NAME}")
-        # Try local cache first for sub-second offline initialization
-        try:
-            _model = SentenceTransformer(settings.EMBEDDING_MODEL_NAME, local_files_only=True)
-        except Exception:
-            _model = SentenceTransformer(settings.EMBEDDING_MODEL_NAME)
-        logger.info("SentenceTransformer model successfully initialized.")
+        from fastembed import TextEmbedding
+        logger.info(f"Loading fastembed model: {settings.EMBEDDING_MODEL_NAME}")
+        _model = TextEmbedding(model_name=settings.EMBEDDING_MODEL_NAME)
+        logger.info("Embedding model successfully initialized.")
         return _model
     except Exception as e:
         _model_failed = True
-        logger.error(f"Failed to load local SentenceTransformer: {e}")
+        logger.error(f"Failed to load fastembed model: {e}")
         return None
 
 
@@ -71,21 +72,26 @@ def generate_embedding(text: str) -> List[float]:
     if not clean_text:
         return DEFAULT_ZERO_VECTOR.copy()
 
-    # Strategy 1: Local Sentence-Transformers execution
+    # Strategy 1: Local fastembed execution (same all-MiniLM-L6-v2 model, no torch)
     model = get_embedding_model()
     if model is not None:
         try:
-            vector = model.encode(clean_text, normalize_embeddings=True)
-            return vector.tolist()
+            vec = [float(x) for x in next(iter(model.embed([clean_text])))]
+            norm = math.sqrt(sum(x * x for x in vec)) or 1.0
+            return [x / norm for x in vec]
         except Exception as encode_err:
             logger.error(f"Local encoding failed: {encode_err}. Attempting fallback.")
 
     # Strategy 2: Hugging Face Inference API if HF_TOKEN is configured
+    # (may require prepaid credits: a 402 response means no credits left)
     if settings.HF_TOKEN:
         try:
             import httpx
             headers = {"Authorization": f"Bearer {settings.HF_TOKEN}", "x-wait-for-model": "true"}
-            api_url = f"https://router.huggingface.co/hf-inference/models/{settings.EMBEDDING_MODEL_NAME}/pipeline/feature-extraction"
+            api_url = (
+                "https://router.huggingface.co/hf-inference/models/"
+                f"{settings.EMBEDDING_MODEL_NAME}/pipeline/feature-extraction"
+            )
             with httpx.Client(timeout=30.0) as client:
                 response = client.post(api_url, headers=headers, json={"inputs": clean_text})
                 if response.status_code == 200:
@@ -102,10 +108,7 @@ def generate_embedding(text: str) -> List[float]:
         except Exception as api_err:
             logger.error(f"Hugging Face Inference API embedding failed: {api_err}")
 
-    # Strategy 3: Safe zero-vector fallback for offline/isolated startup
-    class EmbeddingError(Exception):
-        pass
-    # at the bottom of generate_embedding:
+    # No strategy worked
     logger.error("All embedding strategies failed.")
     raise EmbeddingError("Could not generate embedding")
 
