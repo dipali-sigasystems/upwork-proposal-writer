@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from typing import Dict, List, Optional, Tuple
 
-from app.config import settings
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 

@@ -8,7 +8,7 @@ import {
   MessageSquare
 } from 'lucide-react'
 import { getProfiles, generateProposal, generateProposalStrategy } from '../services/api'
-import DecisionCard from '../components/DecisionCard'
+import DecisionCard from '../components/features/DecisionCard'
 import toast from 'react-hot-toast'
 
 // Alias for backwards compatibility

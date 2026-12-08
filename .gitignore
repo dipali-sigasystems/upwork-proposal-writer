@@ -19,6 +19,7 @@ frontend/.env
 
 # Local cache & logs
 backend/local_profiles_cache.json
+backend/local_portfolio_cache.json
 *.log
 .system_generated/
 

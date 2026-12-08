@@ -5,7 +5,7 @@ Tests for Proposal Strategy Recommendations (strategy_service + /api/proposal/st
 import numpy as np
 import pytest
 from fastapi import HTTPException
-from app.models import ProfileResponse, ProposalStrategyRequest
+from app.schemas.models import ProfileResponse, ProposalStrategyRequest
 
 
 AI_FREELANCER = {

@@ -2,7 +2,7 @@
 Seed high-impact portfolio case studies with measurable metrics into Supabase pgvector.
 """
 from app.services import supabase_service, embedding_service
-from app.models import PortfolioProjectCreate
+from app.schemas.models import PortfolioProjectCreate
 
 profiles = supabase_service.list_profiles()
 print(f"Found {len(profiles)} profiles in Supabase.")
