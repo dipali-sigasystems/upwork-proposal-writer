@@ -1,11 +1,19 @@
-fastapi>=0.110.0
-uvicorn>=0.28.0
-pydantic>=2.6.0
-python-dotenv>=1.0.0
-supabase>=2.4.0
-# sentence-transformers>=2.6.0
-huggingface_hub>=0.22.0
-numpy>=1.26.0
-httpx>=0.27.0
-fastembed
+# fastapi>=0.110.0
+# uvicorn>=0.28.0
+# pydantic>=2.6.0
+# python-dotenv>=1.0.0
+# supabase>=2.4.0
+# # sentence-transformers>=2.6.0
+# huggingface_hub>=0.22.0
+# numpy>=1.26.0
+# httpx>=0.27.0
+# fastembed
 
+fastapi
+pydantic
+pydantic-settings
+python-dotenv
+openai
+supabase
+httpx
+numpy

@@ -1,5 +1,7 @@
 .env
-node_modules
+.env.example
+local_*_cache.json
+tests
 __pycache__
-local_portfolio_cache.json
+.pytest_cache
 .git

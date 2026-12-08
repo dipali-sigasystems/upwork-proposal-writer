@@ -28,3 +28,5 @@ dist/
 build/
 .vite/
 frontend/.vite/
+.vercel
+.env*
