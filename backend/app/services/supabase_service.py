@@ -13,8 +13,8 @@ import json
 import os
 from typing import List, Dict, Any, Optional
 from datetime import datetime
-from app.database import get_supabase
-from app.models import ProfileCreate, ProfileUpdate, ProfileResponse
+from app.core.database import get_supabase
+from app.schemas.models import ProfileCreate, ProfileUpdate, ProfileResponse
 from app.services.embedding_service import calculate_cosine_similarity
 
 logger = logging.getLogger(__name__)

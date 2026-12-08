@@ -10,7 +10,7 @@ Uses the unified `evaluate_freelancer` scoring function to:
 import logging
 from typing import List, Dict, Any
 from fastapi import APIRouter, HTTPException, status
-from app.models import (
+from app.schemas.models import (
     JobRequirementInput,
     MatchResponse,
     ProfileMatchResult,

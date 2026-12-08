@@ -1,5 +1,5 @@
 """
-decision.py — Rule-based Proposal Assessment
+decision_service.py — Rule-based Proposal Assessment
 
 Computes a fit_score (0-100) and returns a structured assessment dict:
   - confidence_level: "High" | "Medium" | "Low"

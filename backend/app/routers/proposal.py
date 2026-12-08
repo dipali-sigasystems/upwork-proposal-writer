@@ -6,7 +6,7 @@ proposal with custom hook, problem solution, portfolio citations, and screening 
 """
 
 from fastapi import APIRouter, HTTPException, status
-from app.models import (
+from app.schemas.models import (
     ProposalGenerateRequest,
     ProposalGenerateResponse,
     FollowUpGenerateRequest,

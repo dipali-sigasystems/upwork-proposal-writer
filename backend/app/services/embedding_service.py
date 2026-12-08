@@ -15,8 +15,8 @@ try:
     import numpy as np
 except ImportError:
     np = None
-from app.config import settings
-from app.models import ProfileBase
+from app.core.config import settings
+from app.schemas.models import ProfileBase
 
 logger = logging.getLogger(__name__)
 

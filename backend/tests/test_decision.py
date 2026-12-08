@@ -1,12 +1,12 @@
 """
-Tests for decision.py assess() — 3 canonical scenarios:
+Tests for decision_service.py assess() — 3 canonical scenarios:
 
   1. STRONG MATCH  -> Score >=80, decision="Send", confidence="High"
   2. PARTIAL MATCH -> Score 50-79, decision="Send with Modifications", confidence="Medium"
   3. POOR MATCH    -> Score <50, decision="Do Not Send", confidence="Low"
 """
 import pytest
-from app.services.decision import assess
+from app.services.decision_service import assess
 
 
 # ── Shared fixtures ───────────────────────────────────────────────────────────

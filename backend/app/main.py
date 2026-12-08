@@ -19,11 +19,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 import logging
 
-from app.config import settings
-from app.database import is_supabase_configured, get_supabase
+from app.core.config import settings
+from app.core.database import is_supabase_configured, get_supabase
 from app.services import supabase_service
 from app.routers import profiles, matcher, proposal, portfolio, evaluator
-from app.models import SystemHealthResponse
+from app.schemas.models import SystemHealthResponse
 
 # Configure root logging
 logging.basicConfig(

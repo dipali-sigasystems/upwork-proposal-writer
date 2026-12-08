@@ -15,8 +15,8 @@ import logging
 import json
 import re
 from typing import Dict, Any, List, Optional, Tuple
-from app.config import settings
-from app.models import (
+from app.core.config import settings
+from app.schemas.models import (
     ProposalGenerateRequest,
     ProposalGenerateResponse,
     ScreeningAnswer,
