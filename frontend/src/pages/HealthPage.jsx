@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 import { Activity, Loader2, RefreshCw, CheckCircle2, XCircle, Database, Server } from 'lucide-react'
 import { getHealth } from '../services/api'
 import toast from 'react-hot-toast'
@@ -62,20 +62,20 @@ export default function HealthPage() {
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <Database className="w-4 h-4 text-orange-500" />
-                  <span className="text-sm font-bold text-slate-800">Supabase Database</span>
+                  <span className="text-sm font-bold text-slate-800">PostgreSQL Database</span>
                 </div>
-                <span className={`inline-flex items-center gap-1 text-xs font-bold ${health.supabase_connected ? 'text-green-600' : 'text-orange-600'}`}>
-                  {health.supabase_connected ? <CheckCircle2 className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-orange-500" />}
-                  {health.supabase_connected ? 'Supabase Cloud Connected' : 'Local Cache Active'}
+                <span className={`inline-flex items-center gap-1 text-xs font-bold ${health.database_connected ? 'text-green-600' : 'text-orange-600'}`}>
+                  {health.database_connected ? <CheckCircle2 className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-orange-500" />}
+                  {health.database_connected ? 'PostgreSQL Connected' : 'Database Disconnected'}
                 </span>
               </div>
               <div className="text-xs text-slate-500 flex justify-between">
                 <span>Profiles available:</span>
                 <span className="font-bold text-slate-800">{health.total_profiles_loaded} profiles</span>
               </div>
-              {!health.supabase_connected && (
+              {!health.database_connected && (
                 <div className="text-[11px] bg-orange-50 text-orange-800 p-2 rounded-lg border border-orange-200 mt-2">
-                  Operating on local file cache. To connect to Supabase Cloud, add your project's <code>anon</code> or <code>service_role</code> API key in <code>backend/.env</code>.
+                  PostgreSQL is currently unavailable. Check the database service and connection settings.
                 </div>
               )}
             </div>
@@ -110,3 +110,5 @@ export default function HealthPage() {
     </div>
   )
 }
+
+
