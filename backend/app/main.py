@@ -20,8 +20,9 @@ from datetime import datetime
 import logging
 
 from app.core.config import settings
-from app.core.database import is_supabase_configured, get_supabase
+# from app.core.database import is_supabase_configured, get_supabase
 from app.services import supabase_service
+from app.core.database import engine
 from app.routers import profiles, matcher, proposal, portfolio, evaluator
 from app.schemas.models import SystemHealthResponse
 
@@ -84,20 +85,37 @@ app.include_router(evaluator.router)
     tags=["System"],
     summary="Health check & connectivity status"
 )
+# def health_check() -> SystemHealthResponse:
+#     """Returns runtime connectivity status for Supabase and Hugging Face."""
+#     profile_count = len(supabase_service.list_profiles())
+#     supabase_ok = supabase_service.is_supabase_live()
+#     return SystemHealthResponse(
+#         status="healthy",
+#         supabase_connected=supabase_ok,
+#         supabase_url_configured=bool(settings.SUPABASE_URL),
+#         hf_token_configured=bool(settings.HF_TOKEN),
+#         embedding_model=settings.EMBEDDING_MODEL_NAME,
+#         generation_model=settings.HF_GENERATION_MODEL,
+#         total_profiles_loaded=profile_count,
+#         timestamp=datetime.utcnow().isoformat()
+#     )
+
 def health_check() -> SystemHealthResponse:
-    """Returns runtime connectivity status for Supabase and Hugging Face."""
+    """Returns runtime connectivity status for PostgreSQL and Hugging Face."""
     profile_count = len(supabase_service.list_profiles())
-    supabase_ok = supabase_service.is_supabase_live()
+    database_ok = supabase_service.is_database_live()
+
     return SystemHealthResponse(
-        status="healthy",
-        supabase_connected=supabase_ok,
-        supabase_url_configured=bool(settings.SUPABASE_URL),
+        status="healthy" if database_ok else "unhealthy",
+        database_connected=database_ok,
+        database_url_configured=bool(settings.DATABASE_URL),
         hf_token_configured=bool(settings.HF_TOKEN),
         embedding_model=settings.EMBEDDING_MODEL_NAME,
         generation_model=settings.HF_GENERATION_MODEL,
         total_profiles_loaded=profile_count,
         timestamp=datetime.utcnow().isoformat()
     )
+
 
 
 if __name__ == "__main__":
