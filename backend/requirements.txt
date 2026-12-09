@@ -15,5 +15,6 @@ pydantic-settings
 python-dotenv
 openai
 supabase
+fastembed
 httpx
 numpy

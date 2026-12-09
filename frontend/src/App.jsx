@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 import { Routes, Route, NavLink, useLocation } from 'react-router-dom'
 import {
   Search, FileText, Users, Activity, Database, CheckCircle2,
@@ -37,7 +37,7 @@ export default function App() {
   return (
     <div className="flex h-screen bg-[#f8fafc] overflow-hidden">
 
-      {/* ── Clean Sidebar ─────────────────────────────────────── */}
+      {/* â”€â”€ Clean Sidebar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <aside className="w-60 shrink-0 bg-white border-r border-slate-200/70 flex flex-col">
         {/* Brand Header */}
         <div className="h-16 flex items-center gap-3 px-5 border-b border-slate-100">
@@ -77,15 +77,15 @@ export default function App() {
                 <Database className="w-3.5 h-3.5 text-orange-500" />
                 Database
               </span>
-              {healthStatus?.supabase_connected ? (
+              {healthStatus?.database_connected ? (
                 <span className="text-green-600 flex items-center gap-1 text-[11px] font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
-                  Supabase Live
+                  PostgreSQL Connected
                 </span>
               ) : (
                 <span className="text-orange-600 flex items-center gap-1 text-[11px] font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
-                  Local Cache Active
+                  Database Disconnected
                 </span>
               )}
             </div>
@@ -96,7 +96,7 @@ export default function App() {
         </div>
       </aside>
 
-      {/* ── Main Workspace ────────────────────────────────────── */}
+      {/* â”€â”€ Main Workspace â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="flex-1 flex flex-col min-w-0">
 
         {/* Top Bar */}
@@ -135,3 +135,4 @@ export default function App() {
     </div>
   )
 }
+

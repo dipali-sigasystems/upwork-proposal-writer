@@ -10,6 +10,7 @@ from typing import List, Optional, Any, Dict
 import os
 import math
 import logging
+from threading import Lock
 
 try:
     import numpy as np
@@ -25,7 +26,7 @@ EMBEDDING_DIM: int = 384
 DEFAULT_ZERO_VECTOR: List[float] = [0.0] * EMBEDDING_DIM
 
 _model = None
-_model_failed = False
+_model_lock = Lock()
 
 
 class EmbeddingError(Exception):
@@ -38,24 +39,24 @@ def get_embedding_model():
     Runs locally on CPU without torch, so it needs far less memory than
     sentence-transformers. Set USE_LOCAL_EMBEDDINGS=false to skip it.
     """
-    global _model, _model_failed
+    global _model
     if _model is not None:
         return _model
-    if _model_failed:
-        return None
     if os.getenv("USE_LOCAL_EMBEDDINGS", "true").lower() == "false":
         return None
 
-    try:
-        from fastembed import TextEmbedding
-        logger.info(f"Loading fastembed model: {settings.EMBEDDING_MODEL_NAME}")
-        _model = TextEmbedding(model_name=settings.EMBEDDING_MODEL_NAME)
-        logger.info("Embedding model successfully initialized.")
-        return _model
-    except Exception as e:
-        _model_failed = True
-        logger.error(f"Failed to load fastembed model: {e}")
-        return None
+    with _model_lock:
+        if _model is not None:
+            return _model
+        try:
+            from fastembed import TextEmbedding
+            logger.info(f"Loading fastembed model: {settings.EMBEDDING_MODEL_NAME}")
+            _model = TextEmbedding(model_name=settings.EMBEDDING_MODEL_NAME)
+            logger.info("Embedding model successfully initialized.")
+            return _model
+        except Exception as e:
+            logger.error(f"Failed to load fastembed model: {e}")
+            return None
 
 
 def generate_embedding(text: str) -> List[float]:

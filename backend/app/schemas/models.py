@@ -258,14 +258,21 @@ class SuitabilityEvaluation(BaseModel):
 
 
 
-class PortfolioProjectResponse(PortfolioProjectCreate):
-    """Schema for returning a portfolio project. Optional fields accept missing or empty values."""
+
+class PortfolioProjectResponse(BaseModel):
+    """Schema for returning a portfolio project, including older imported records."""
     id: str = Field(..., description="Unique portfolio project UUID")
+    profile_id: str
+    title: str
+    role: Optional[str] = ""
+    project_description: Optional[str] = None
+    skills: List[str] = Field(default_factory=list)
+    project_overview: Optional[str] = ""
+    related_builds: Optional[str] = ""
+    live_url: Optional[str] = ""
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     similarity: Optional[float] = None
-    # make description optional to avoid missing errors
-    project_description: Optional[str] = Field(default=None, description="Full project description")
 
     @field_validator("created_at", "updated_at", mode="before")
     @classmethod
@@ -277,16 +284,10 @@ class PortfolioProjectResponse(PortfolioProjectCreate):
     @field_validator("project_description", mode="before")
     @classmethod
     def desc_default(cls, v: Any) -> Optional[str]:
-        if v is None:
-            return None
-        if isinstance(v, str) and not v.strip():
+        if v is None or (isinstance(v, str) and not v.strip()):
             return None
         return v
-    """Schema for returning a portfolio project."""
-    id: str = Field(..., description="Unique portfolio project UUID")
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    similarity: Optional[float] = None
+
 
 
 class PortfolioMatchRequest(BaseModel):
@@ -523,13 +524,33 @@ class ProposalStrategyResponse(BaseModel):
     ai_error: Optional[str] = Field(default=None, description="Real AI error message when ai_fallback is True")
 
 
+# class SystemHealthResponse(BaseModel):
+#     """Response schema for the /api/health endpoint."""
+#     status: str = Field(..., description="Overall system status")
+#     supabase_connected: bool = Field(..., description="Whether Supabase is reachable")
+#     supabase_url_configured: bool = Field(..., description="Whether SUPABASE_URL is set in environment")
+#     hf_token_configured: bool = Field(..., description="Whether HF_TOKEN is set in environment")
+#     embedding_model: str = Field(..., description="Active embedding model name")
+#     generation_model: str = Field(..., description="Active LLM generation model name")
+#     total_profiles_loaded: int = Field(..., description="Number of profiles currently in storage")
+#     timestamp: str = Field(..., description="UTC timestamp of this health check")
+
+
 class SystemHealthResponse(BaseModel):
     """Response schema for the /api/health endpoint."""
     status: str = Field(..., description="Overall system status")
-    supabase_connected: bool = Field(..., description="Whether Supabase is reachable")
-    supabase_url_configured: bool = Field(..., description="Whether SUPABASE_URL is set in environment")
-    hf_token_configured: bool = Field(..., description="Whether HF_TOKEN is set in environment")
+    database_connected: bool = Field(
+        ..., description="Whether PostgreSQL is reachable"
+    )
+    database_url_configured: bool = Field(
+        ..., description="Whether DATABASE_URL is set in environment"
+    )
+    hf_token_configured: bool = Field(
+        ..., description="Whether HF_TOKEN is set in environment"
+    )
     embedding_model: str = Field(..., description="Active embedding model name")
     generation_model: str = Field(..., description="Active LLM generation model name")
-    total_profiles_loaded: int = Field(..., description="Number of profiles currently in storage")
+    total_profiles_loaded: int = Field(
+        ..., description="Number of profiles currently in storage"
+    )
     timestamp: str = Field(..., description="UTC timestamp of this health check")
