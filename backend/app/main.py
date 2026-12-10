@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.services import supabase_service
 from app.core.database import engine
 from app.routers import profiles, matcher, proposal, portfolio, evaluator
-from app.schemas.models import SystemHealthResponse
+from app.schemas.health import SystemHealthResponse
 
 # Configure root logging
 logging.basicConfig(

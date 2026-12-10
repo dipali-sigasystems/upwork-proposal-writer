@@ -16,11 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.database import engine, SessionLocal
 from app.models.profile import Profile
 from app.models.portfolio_project import PortfolioProject
-from app.schemas.models import (
-    ProfileCreate,
-    ProfileUpdate,
-    ProfileResponse,
-)
+from app.schemas.profile import ProfileCreate, ProfileUpdate, ProfileResponse
 from app.services.embedding_service import calculate_cosine_similarity
 
 logger = logging.getLogger(__name__)

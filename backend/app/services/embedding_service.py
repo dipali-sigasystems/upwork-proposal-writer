@@ -17,7 +17,7 @@ try:
 except ImportError:
     np = None
 from app.core.config import settings
-from app.schemas.models import ProfileBase
+from app.schemas.profile import ProfileBase
 
 logger = logging.getLogger(__name__)
 

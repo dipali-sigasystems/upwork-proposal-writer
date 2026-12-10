@@ -253,12 +253,6 @@ class SuitabilityEvaluation(BaseModel):
         return cleaned_skills[:30]
 
 
-
-
-
-
-
-
 class PortfolioProjectResponse(BaseModel):
     """Schema for returning a portfolio project, including older imported records."""
     id: str = Field(..., description="Unique portfolio project UUID")

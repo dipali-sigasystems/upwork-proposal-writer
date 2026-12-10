@@ -12,7 +12,7 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.schemas.models import ProposalStrategyRequest, ProposalStrategyResponse
+from app.schemas.proposal import ProposalStrategyRequest, ProposalStrategyResponse
 from app.services.evaluation_service import evaluate_freelancer, split_job_requirements
 from app.services.llm_client import chat_complete
 

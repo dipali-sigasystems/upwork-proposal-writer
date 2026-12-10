@@ -21,13 +21,12 @@ import re
 from typing import Dict, Any, List, Optional, Tuple
 
 from app.core.config import settings
-from app.schemas.models import (
+from app.schemas.followup import (
     FollowUpGenerateRequest,
     FollowUpGenerateResponse,
-    FollowUpMessage,
-    ProfileBase,
+    FollowUpMessage
 )
-
+from app.schemas.profile import ProfileBase
 logger = logging.getLogger(__name__)
 
 NEEDY_PHRASES = (
