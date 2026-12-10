@@ -16,13 +16,9 @@ import json
 import re
 from typing import Dict, Any, List, Optional, Tuple
 from app.core.config import settings
-from app.schemas.models import (
-    ProposalGenerateRequest,
-    ProposalGenerateResponse,
-    ScreeningAnswer,
-    ProfileBase,
-    ConfidenceAssessment,
-)
+from app.schemas.proposal import ProposalGenerateRequest, ProposalGenerateResponse, ScreeningAnswer
+from app.schemas.profile import ProfileBase
+from app.schemas.evaluation import ConfidenceAssessment
 from app.services.evaluation_service import assess_proposal_confidence, evaluate_freelancer
 from app.services.decision import assess as rule_based_assess
 

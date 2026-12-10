@@ -8,7 +8,8 @@ and seeding of demo profiles.
 
 from fastapi import APIRouter, HTTPException, status
 from typing import List, Dict, Any
-from app.schemas.models import ProfileCreate, ProfileUpdate, ProfileResponse, RawUpworkProfileRequest
+from app.schemas.profile import ProfileCreate, ProfileUpdate, ProfileResponse
+from app.schemas.matching import RawUpworkProfileRequest
 from app.services import supabase_service, embedding_service
 from app.services.upwork_parser_service import parse_raw_upwork_profile
 import logging

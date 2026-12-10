@@ -8,14 +8,15 @@ against job descriptions using Supabase pgvector.
 
 from fastapi import APIRouter, HTTPException, status
 from typing import List, Dict, Any, Optional
-from app.schemas.models import (
+from app.schemas.portfolio import (
     PortfolioProjectCreate,
     PortfolioProjectUpdate,
-    PortfolioProjectResponse,
-    PortfolioMatchRequest
+    PortfolioProjectResponse
 )
 from app.services import supabase_service, embedding_service
 import logging
+
+from app.schemas.matching import PortfolioMatchRequest
 
 logger = logging.getLogger(__name__)
 

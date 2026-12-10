@@ -30,7 +30,7 @@ class PortfolioProject(Base):
     )
     profile_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("profiles.id", ondelete="CASCADE"),
+        ForeignKey("profiles.id", ondelete="SET NULL"),
         nullable=False
     )
 

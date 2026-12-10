@@ -22,7 +22,8 @@ Validates:
 """
 
 import pytest
-from app.schemas.models import ProfileBase, ProposalGenerateRequest
+from app.schemas.profile import ProfileBase 
+from app.schemas.proposal import ProposalGenerateRequest
 from app.services.proposal_service import generate_heuristic_proposal
 
 

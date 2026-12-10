@@ -13,8 +13,10 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app.services.followup_service import generate_heuristic_followups
-from app.schemas.models import ProfileBase, FollowUpGenerateRequest
+from app.schemas.profile import ProfileBase
 
+
+from app.schemas.followup import FollowUpGenerateRequest
 # ---------------------------------------------------------------------------
 # Shared test fixtures – constructed to satisfy all required ProfileBase fields
 # ---------------------------------------------------------------------------
@@ -447,7 +449,7 @@ class TestFollowUpApiEndpoint:
 
     def test_followup_endpoint_success_with_communication_history(self, monkeypatch):
         from app.routers.proposal import generate_followup
-        from app.schemas.models import ProfileResponse
+        from app.schemas.profile import ProfileResponse
         import app.services.supabase_service as ss
         import app.services.embedding_service as es
         import app.services.followup_service as fs

@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.services import supabase_service
-from app.schemas.models import ConfidenceAssessment
+from app.schemas.evaluation import ConfidenceAssessment
 from app.services.evaluation_service import evaluate_freelancer
 
 logger = logging.getLogger(__name__)
