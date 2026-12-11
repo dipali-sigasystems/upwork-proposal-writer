@@ -448,7 +448,7 @@ class TestFollowUpApiEndpoint:
     """Validate router handler, schema validation (422 equivalent), and 404 handling."""
 
     def test_followup_endpoint_success_with_communication_history(self, monkeypatch):
-        from app.routers.proposal import generate_followup
+        from app.api.proposal import generate_followup
         from app.schemas.profile import ProfileResponse
         import app.services.supabase_service as ss
         import app.services.embedding_service as es
@@ -495,7 +495,7 @@ class TestFollowUpApiEndpoint:
     def test_followup_endpoint_missing_profile_returns_404(self, monkeypatch):
         import pytest
         from fastapi import HTTPException
-        from app.routers.proposal import generate_followup
+        from app.api.proposal import generate_followup
         import app.services.supabase_service as ss
 
         monkeypatch.setattr(ss, "get_profile_by_id", lambda pid: None)
