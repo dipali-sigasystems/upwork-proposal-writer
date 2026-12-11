@@ -12,6 +12,7 @@ from sqlalchemy import engine_from_config, pool
 from app.core.config import settings
 from app.core.database import Base
 from app.models import Profile, PortfolioProject, Job
+from pgvector.sqlalchemy import Vector
 
 # Alembic configuration
 config = context.config
@@ -34,6 +35,14 @@ config.set_main_option(
 # Register SQLAlchemy models for migration detection
 target_metadata = Base.metadata
 
+def render_item(type_, obj, autogen_context):
+    if type_ == "type" and isinstance(obj, Vector):
+        autogen_context.imports.add(
+            "from pgvector.sqlalchemy import Vector"
+        )
+        return f"Vector({obj.dim})"
+
+    return False
 
 def run_migrations_offline() -> None:
     """Run migrations without creating a database connection."""
@@ -46,6 +55,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        render_item=render_item,
     )
 
     with context.begin_transaction():
@@ -66,6 +76,7 @@ def run_migrations_online() -> None:
             connection=connection,
             target_metadata=target_metadata,
             compare_type=True,
+            render_item=render_item,
         )
 
         with context.begin_transaction():

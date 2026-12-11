@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from pgvector.sqlalchemy import Vector
 
-from app.core.database import Base
+from app.models.base import Base
 
 
 class PortfolioProject(Base):
