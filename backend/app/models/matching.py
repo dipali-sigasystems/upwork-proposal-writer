@@ -47,9 +47,13 @@ class MatchResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     match_type: Mapped[MatchType] = mapped_column(
-        Enum(MatchType, name="match_type_enum"),
-        nullable=False,
-    )
+    Enum(
+        MatchType,
+        name="match_type_enum",
+        values_callable=lambda enum_cls: [member.value for member in enum_cls],
+    ),
+    nullable=False,
+)
 
     profile_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -99,9 +103,13 @@ class MatchResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     feedback: Mapped[MatchFeedback | None] = mapped_column(
-        Enum(MatchFeedback, name="match_feedback_enum"),
-        nullable=True,
-    )
+    Enum(
+        MatchFeedback,
+        name="match_feedback_enum",
+        values_callable=lambda enum_cls: [member.value for member in enum_cls],
+    ),
+    nullable=True,
+)
 
     job: Mapped["Job"] = relationship()
 

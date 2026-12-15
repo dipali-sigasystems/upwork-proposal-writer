@@ -20,7 +20,7 @@ class ProposalUpdate(BaseSchema):
     status: Optional[str] = None
 
 
-class ProposalResponse(BaseSchema, TimestampSchema):
+class ProposalResponse(TimestampSchema):
     id: int
     job_id: int
     profile_id: int
