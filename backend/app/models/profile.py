@@ -133,7 +133,12 @@ class Profile(
         Numeric(12, 2),
         nullable=True,
     )
-
+    
+    currency: Mapped[str] = mapped_column(
+    String(10),
+    nullable=False,
+    default="USD"
+)
     # Additional flexible information
 
     additional_information: Mapped[dict | None] = mapped_column(

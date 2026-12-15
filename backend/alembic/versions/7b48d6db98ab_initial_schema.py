@@ -101,7 +101,7 @@ def upgrade() -> None:
     op.create_index(op.f('ix_skills_name'), 'skills', ['name'], unique=False)
     op.create_table('match_results',
     sa.Column('job_id', sa.UUID(), nullable=False),
-    sa.Column('match_type', sa.Enum('PROFILE', 'PROJECT', name='match_type_enum'), nullable=False),
+    sa.Column('match_type', sa.Enum('profile', 'project', name='match_type_enum'), nullable=False),
     sa.Column('profile_id', sa.UUID(), nullable=True),
     sa.Column('project_id', sa.UUID(), nullable=True),
     sa.Column('score', sa.Float(), nullable=False),
@@ -110,7 +110,12 @@ def upgrade() -> None:
     sa.Column('explanation', sa.Text(), nullable=True),
     sa.Column('matched_requirements', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('missing_requirements', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-    sa.Column('feedback', sa.Enum('ACCEPTED', 'REJECTED', 'MODIFIED', name='match_feedback_enum'), nullable=True),
+    sa.Column('feedback', sa.Enum(
+    'accepted',
+    'rejected',
+    'modified',
+    name='match_feedback_enum'
+), nullable=True),
     sa.Column('id', sa.UUID(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),

@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -139,7 +140,7 @@ class ProfileUpdate(BaseModel):
 
 class ProfileResponse(BaseModel):
 
-    id: int
+    id: UUID
 
     name: str
 
@@ -162,3 +163,14 @@ class ProfileResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("skills", mode="before")
+    @classmethod
+    def serialize_skills(cls, value):
+        if not isinstance(value, list):
+            return value
+
+        return [
+            skill if isinstance(skill, str) else getattr(skill, "name", skill)
+            for skill in value
+        ]

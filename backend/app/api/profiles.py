@@ -1,10 +1,10 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
-    Path,
     Query,
     status,
 )
@@ -68,7 +68,7 @@ async def get_profiles(
     response_model=ProfileResponse
 )
 async def get_profile(
-    profile_id: int = Path(ge=1),
+    profile_id: UUID,
     service: ProfileService = Depends(get_profile_service)
 ):
 
@@ -90,7 +90,7 @@ async def get_profile(
 )
 async def update_profile(
     payload: ProfileUpdate,
-    profile_id: int = Path(ge=1),
+    profile_id: UUID,
     service: ProfileService = Depends(get_profile_service)
 ):
 
@@ -114,7 +114,7 @@ async def update_profile(
     status_code=status.HTTP_204_NO_CONTENT
 )
 async def delete_profile(
-    profile_id: int = Path(ge=1),
+    profile_id: UUID,
     service: ProfileService = Depends(get_profile_service)
 ):
 

@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.profile_repository import ProfileRepository
@@ -22,8 +24,6 @@ class ProfileService:
 
             await self.db.commit()
 
-            await self.db.refresh(profile)
-
             return profile
 
         except Exception:
@@ -32,7 +32,7 @@ class ProfileService:
 
             raise
 
-    async def get_profile(self, profile_id: int):
+    async def get_profile(self, profile_id: UUID):
 
         return await self.repository.get_by_id(profile_id)
 
@@ -51,7 +51,7 @@ class ProfileService:
 
     async def update_profile(
         self,
-        profile_id: int,
+        profile_id: UUID,
         payload: ProfileUpdate
     ):
 
@@ -74,8 +74,6 @@ class ProfileService:
 
             await self.db.commit()
 
-            await self.db.refresh(profile)
-
             return profile
 
         except Exception:
@@ -84,7 +82,7 @@ class ProfileService:
 
             raise
 
-    async def delete_profile(self, profile_id: int):
+    async def delete_profile(self, profile_id: UUID):
 
         profile = await self.repository.get_by_id(profile_id)
 
