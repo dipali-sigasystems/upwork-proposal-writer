@@ -25,7 +25,7 @@ from app.models.enums import ExperienceLevel
 
 
 if TYPE_CHECKING:
-    from app.models.project import Project
+    from app.models.portfolio import Project
     from app.models.skill import Skill
 
 
@@ -160,13 +160,13 @@ class Profile(
         default=True,
         nullable=False,
     )
-
     # Relationships
 
     projects: Mapped[list["Project"]] = relationship(
-        secondary="profile_projects",
-        back_populates="profiles",
-    )
+    back_populates="profile",
+    cascade="all, delete-orphan",
+    passive_deletes=True,
+)
 
     skills: Mapped[list["Skill"]] = relationship(
         secondary=profile_skills,

@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy import DateTime
 
 from app.core.database import SessionLocal
-from app.models.portfolio_project import PortfolioProject
+from app.models.portfolio_project1 import PortfolioProject
 
 
 def load_json(filename):

@@ -20,7 +20,7 @@ from app.models.enums import MatchFeedback, MatchType
 if TYPE_CHECKING:
     from app.models.job import Job
     from app.models.profile import Profile
-    from app.models.project import Project
+    from app.models.portfolio import Project
 
 
 class MatchResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
