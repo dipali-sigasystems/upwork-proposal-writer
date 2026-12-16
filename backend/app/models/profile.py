@@ -160,13 +160,13 @@ class Profile(
         default=True,
         nullable=False,
     )
-
     # Relationships
 
     projects: Mapped[list["Project"]] = relationship(
-        secondary="profile_projects",
-        back_populates="profiles",
-    )
+    back_populates="profile",
+    cascade="all, delete-orphan",
+    passive_deletes=True,
+)
 
     skills: Mapped[list["Skill"]] = relationship(
         secondary=profile_skills,

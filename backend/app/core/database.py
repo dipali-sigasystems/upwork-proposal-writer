@@ -4,7 +4,6 @@ from typing import Optional
 from supabase import create_client, Client
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
-from app.models.base import Base
 
 from app.core.config import settings
 
