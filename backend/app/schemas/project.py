@@ -17,7 +17,7 @@ class ProjectBase(BaseModel):
         ...,
         min_length=2,
         max_length=200,
-        description="Portfolio project title",
+        description="Project title",
     )
 
     role: str = Field(

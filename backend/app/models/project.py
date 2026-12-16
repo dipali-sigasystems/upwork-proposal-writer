@@ -187,7 +187,7 @@ project_skills = Table(
 
 
 class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Represents a portfolio project belonging to one profile."""
+    """Represents a project belonging to one profile."""
 
     __tablename__ = "projects"
 

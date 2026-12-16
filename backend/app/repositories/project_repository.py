@@ -4,11 +4,11 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.portfolio import Project
+from app.models.project import Project
 from app.models.skill import Skill
 from sqlalchemy.orm import selectinload
 
-class PortfolioRepository:
+class ProjectRepository:
 
     def __init__(self, db: AsyncSession):
         self.db = db

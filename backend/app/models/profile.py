@@ -25,7 +25,7 @@ from app.models.enums import ExperienceLevel
 
 
 if TYPE_CHECKING:
-    from app.models.portfolio import Project
+    from app.models.project import Project
     from app.models.skill import Skill
 
 

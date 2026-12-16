@@ -2,7 +2,7 @@
 
 from .common import *
 from .profile import *
-from .portfolio import *
+from .project import *
 from .job import *
 from .matching import *
 from .proposal import *

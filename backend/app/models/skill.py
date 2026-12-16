@@ -8,7 +8,7 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.profile import Profile
-    from app.models.portfolio import Project
+    from app.models.project import Project
 
 
 class Skill(UUIDPrimaryKeyMixin, TimestampMixin, Base):

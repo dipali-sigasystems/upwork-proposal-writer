@@ -4,15 +4,15 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.portfolio_repository import PortfolioRepository
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.profile_repository import ProfileRepository
 
 
-class PortfolioService:
+class ProjectService:
 
     def __init__(self, db: AsyncSession):
         self.db = db
-        self.portfolio_repository = PortfolioRepository(db)
+        self.project_repository = ProjectRepository(db)
         self.profile_repository = ProfileRepository(db)
 
     # Create project
@@ -30,11 +30,11 @@ class PortfolioService:
                     detail="Profile not found",
                 )
 
-            project = await self.portfolio_repository.create(data)
+            project = await self.project_repository.create(data)
 
             await self.db.commit()
 
-            return await self.portfolio_repository.get_by_id(project.id)
+            return await self.project_repository.get_by_id(project.id)
 
         except Exception:
             await self.db.rollback()
@@ -43,7 +43,7 @@ class PortfolioService:
     # Get project by ID
     async def get_project(self, project_id: UUID):
 
-        project = await self.portfolio_repository.get_by_id(project_id)
+        project = await self.project_repository.get_by_id(project_id)
 
         if not project:
             raise HTTPException(
@@ -61,7 +61,7 @@ class PortfolioService:
         profile_id: UUID | None = None,
     ):
 
-        return await self.portfolio_repository.get_all(
+        return await self.project_repository.get_all(
             skip=skip,
             limit=limit,
             profile_id=profile_id,
@@ -77,14 +77,14 @@ class PortfolioService:
         project = await self.get_project(project_id)
 
         try:
-            updated_project = await self.portfolio_repository.update(
+            updated_project = await self.project_repository.update(
                 project,
                 data,
             )
 
             await self.db.commit()
 
-            return await self.portfolio_repository.get_by_id(
+            return await self.project_repository.get_by_id(
                 updated_project.id
             )
 
@@ -98,7 +98,7 @@ class PortfolioService:
         project = await self.get_project(project_id)
 
         try:
-            await self.portfolio_repository.delete(project)
+            await self.project_repository.delete(project)
 
             await self.db.commit()
 

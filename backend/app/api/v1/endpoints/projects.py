@@ -1,9 +1,9 @@
 
 """
-Portfolio API Router.
+Project API router.
 
 Provides endpoints to create, retrieve, update,
-and delete portfolio projects.
+and delete projects.
 """
 
 from uuid import UUID
@@ -12,49 +12,49 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.schemas.portfolio import (
+from app.schemas.project import (
     ProjectCreate,
     ProjectUpdate,
     ProjectResponse,
 )
-from app.services.portfolio_service import PortfolioService
+from app.services.project_service import ProjectService
 
 
 router = APIRouter(
-    prefix="/portfolios",
-    tags=["Portfolios"],
+    prefix="/projects",
+    tags=["Projects"],
 )
 
 
-# Create portfolio project
+# Create project
 @router.post(
     "/",
     response_model=ProjectResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_portfolio(
+async def create_project(
     payload: ProjectCreate,
     db: AsyncSession = Depends(get_db),
 ):
-    service = PortfolioService(db)
+    service = ProjectService(db)
 
     return await service.create_project(
         payload.model_dump(mode="json")
     )
 
 
-# Get all portfolio projects
+# Get all projects
 @router.get(
     "/",
     response_model=list[ProjectResponse],
 )
-async def get_all(
+async def get_projects(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     profile_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
 ):
-    service = PortfolioService(db)
+    service = ProjectService(db)
 
     return await service.get_projects(
         skip=skip,
@@ -63,31 +63,31 @@ async def get_all(
     )
 
 
-# Get portfolio project by ID
+# Get project by ID
 @router.get(
     "/{project_id}",
     response_model=ProjectResponse,
 )
-async def get_by_id(
+async def get_project(
     project_id: UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    service = PortfolioService(db)
+    service = ProjectService(db)
 
     return await service.get_project(project_id)
 
 
-# Update portfolio project
+# Update project
 @router.patch(
     "/{project_id}",
     response_model=ProjectResponse,
 )
-async def update_portfolio(
+async def update_project(
     project_id: UUID,
     payload: ProjectUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    service = PortfolioService(db)
+    service = ProjectService(db)
 
     return await service.update_project(
         project_id,
@@ -98,16 +98,16 @@ async def update_portfolio(
     )
 
 
-# Delete portfolio project
+# Delete project
 @router.delete(
     "/{project_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_portfolio(
+async def delete_project(
     project_id: UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    service = PortfolioService(db)
+    service = ProjectService(db)
 
     await service.delete_project(project_id)
 

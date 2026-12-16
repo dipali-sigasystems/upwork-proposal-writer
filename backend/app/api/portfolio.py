@@ -8,7 +8,7 @@ against job descriptions using Supabase pgvector.
 
 from fastapi import APIRouter, HTTPException, status
 from typing import List, Dict, Any, Optional
-from app.schemas.portfolio import (
+from app.schemas.models_backup import (
     PortfolioProjectCreate,
     PortfolioProjectUpdate,
     PortfolioProjectResponse
