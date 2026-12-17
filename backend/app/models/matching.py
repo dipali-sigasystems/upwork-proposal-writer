@@ -62,12 +62,6 @@ class MatchResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
 
-    project_id: Mapped[UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("projects.id", ondelete="CASCADE"),
-        nullable=True,
-        index=True,
-    )
 
     score: Mapped[float] = mapped_column(
         Float,
