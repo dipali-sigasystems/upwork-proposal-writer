@@ -1,41 +1,98 @@
+from uuid import UUID
 
-from typing import List, Optional
-from pydantic import Field
-from .common import BaseSchema
+from pydantic import Field, ConfigDict
+from pydantic import Field, ConfigDict, model_validator
+from app.schemas.common import BaseSchema, TimestampSchema
+from app.models.enums import MatchType, MatchFeedback
 
 
-class MatchReason(BaseSchema):
-    category: str
-    reason: str
+@model_validator(mode="after")
+def validate_match_target(self):
+        if self.match_type == MatchType.PROFILE:
+            if self.profile_id is None or self.project_id is not None:
+                raise ValueError(
+                    "Profile match requires profile_id and must not include project_id."
+                )
+
+        elif self.match_type == MatchType.PROJECT:
+            if self.project_id is None or self.profile_id is not None:
+                raise ValueError(
+                    "Project match requires project_id and must not include profile_id."
+                )
+
+        return self
+
+class MatchingCreate(BaseSchema):
+    job_id: UUID
+    match_type: MatchType
+
+    profile_id: UUID | None = None
+    project_id: UUID | None = None
+
     score: float = Field(..., ge=0, le=100)
+    rank: int = Field(..., ge=1)
 
+    score_breakdown: dict = Field(default_factory=dict)
+    explanation: str | None = None
+
+    matched_requirements: list[str] = Field(default_factory=list)
+    missing_requirements: list[str] = Field(default_factory=list)
+
+
+class MatchingUpdate(BaseSchema):
+    score: float | None = Field(default=None, ge=0, le=100)
+    rank: int | None = Field(default=None, ge=1)
+
+    score_breakdown: dict | None = None
+    explanation: str | None = None
+
+    matched_requirements: list[str] | None = None
+    missing_requirements: list[str] | None = None
+
+    feedback: MatchFeedback | None = None
+
+
+class MatchingResponse( TimestampSchema):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    job_id: UUID
+    match_type: MatchType
+
+    profile_id: UUID | None
+    project_id: UUID | None
+
+    score: float
+    rank: int
+
+    score_breakdown: dict
+    explanation: str | None
+
+    matched_requirements: list[str]
+    missing_requirements: list[str]
+
+    feedback: MatchFeedback | None
+
+
+class MatchingListResponse(BaseSchema):
+    items: list[MatchingResponse]
+    total: int
 
 class ProfileMatchResponse(BaseSchema):
-    profile_id: int
-    profile_name: str
-    profile_title: str
-    match_score: float = Field(..., ge=0, le=100)
-    matching_skills: List[str] = []
-    missing_skills: List[str] = []
-    reasons: List[MatchReason] = []
-    recommendation: Optional[str] = None
+    profile_id: UUID
+    score: float
+    rank: int
+    score_breakdown: dict = Field(default_factory=dict)
+    explanation: str | None = None
+    matched_requirements: list[str] = Field(default_factory=list)
+    missing_requirements: list[str] = Field(default_factory=list)
 
 
 class PortfolioMatchResponse(BaseSchema):
-    portfolio_id: int
-    profile_id: int
-    title: str
-    match_score: float = Field(..., ge=0, le=100)
-    matching_technologies: List[str] = []
-    matching_skills: List[str] = []
-    relevance_reason: str
-    recommended_highlights: List[str] = []
-
-
-class JobMatchingResponse(BaseSchema):
-    job_id: int
-    best_profile: Optional[ProfileMatchResponse] = None
-    matched_profiles: List[ProfileMatchResponse] = []
-    recommended_projects: List[PortfolioMatchResponse] = []
-    total_profiles_analyzed: int
-    total_projects_analyzed: int
+    project_id: UUID
+    score: float
+    rank: int
+    score_breakdown: dict = Field(default_factory=dict)
+    explanation: str | None = None
+    matched_requirements: list[str] = Field(default_factory=list)
+    missing_requirements: list[str] = Field(default_factory=list)
