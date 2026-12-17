@@ -76,7 +76,7 @@ def test_concise_format_recommended_for_urgent_short_job(monkeypatch):
 
 
 def test_strategy_router_handler_404_and_200(monkeypatch):
-    from app.api.proposal import generate_strategy
+    from backend.app.api.v1.endpoints.proposal import generate_strategy
     import app.services.supabase_service as supa
     import app.services.strategy_service as ss
     import app.services.evaluation_service as es
