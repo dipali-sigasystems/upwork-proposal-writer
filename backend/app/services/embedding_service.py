@@ -17,7 +17,6 @@ try:
 except ImportError:
     np = None
 from app.core.config import settings
-from app.schemas.profile import ProfileBase
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +56,31 @@ def get_embedding_model():
         except Exception as e:
             logger.error(f"Failed to load fastembed model: {e}")
             return None
+        
+def build_profile_text(profile: Any) -> str:
+    """
+    Builds semantic text from a freelancer profile.
 
+    Supports both Pydantic profile schemas and ORM profile objects.
+    """
+
+    skills = getattr(profile, "skills", None) or []
+
+    skill_names = [
+        skill if isinstance(skill, str) else getattr(skill, "name", "")
+        for skill in skills
+    ]
+
+    skill_names = [skill for skill in skill_names if skill]
+
+    lines = [
+        f"Freelancer Name: {getattr(profile, 'name', '') or ''}",
+        f"Professional Title: {getattr(profile, 'title', '') or ''}",
+        f"Professional Overview: {getattr(profile, 'overview', '') or ''}",
+        f"Technical Skills: {', '.join(skill_names) if skill_names else 'Not specified'}",
+    ]
+
+    return "\n".join(lines)
 
 def generate_embedding(text: str) -> List[float]:
     """
@@ -114,55 +137,55 @@ def generate_embedding(text: str) -> List[float]:
     raise EmbeddingError("Could not generate embedding")
 
 
-def build_profile_text(profile: ProfileBase) -> str:
-    """
-    Builds a structured semantic representation of a freelancer profile
-    for generating domain-dense vector embeddings.
+# def build_profile_text(profile: ProfileBase) -> str:
+#     """
+#     Builds a structured semantic representation of a freelancer profile
+#     for generating domain-dense vector embeddings.
 
-    Args:
-        profile (ProfileBase): The candidate profile object.
+#     Args:
+#         profile (ProfileBase): The candidate profile object.
 
-    Returns:
-        str: Multi-line aggregated text chunk.
-    """
-    skills_formatted = ", ".join(profile.skills) if profile.skills else "General Software Development"
-    lines = [
-        f"Professional Headline: {profile.title}",
-        f"Core Technical Competencies: {skills_formatted}",
-        f"Executive Bio: {profile.bio}",
-    ]
+#     Returns:
+#         str: Multi-line aggregated text chunk.
+#     """
+#     skills_formatted = ", ".join(profile.skills) if profile.skills else "General Software Development"
+#     lines = [
+#         f"Professional Headline: {profile.title}",
+#         f"Core Technical Competencies: {skills_formatted}",
+#         f"Executive Bio: {profile.bio}",
+#     ]
 
-    if getattr(profile, "specialized_role", None):
-        lines.append(f"Specialized Focus: {profile.specialized_role}")
+#     if getattr(profile, "specialized_role", None):
+#         lines.append(f"Specialized Focus: {profile.specialized_role}")
 
-    if getattr(profile, "agency", None):
-        agency_info = f"Agency Affiliation: {profile.agency}"
-        if getattr(profile, "job_success_score", None):
-            agency_info += f" ({profile.job_success_score})"
-        lines.append(agency_info)
+#     if getattr(profile, "agency", None):
+#         agency_info = f"Agency Affiliation: {profile.agency}"
+#         if getattr(profile, "job_success_score", None):
+#             agency_info += f" ({profile.job_success_score})"
+#         lines.append(agency_info)
 
-    if getattr(profile, "experience_summary", None):
-        lines.append(f"Domain & Experience Summary: {profile.experience_summary}")
+#     if getattr(profile, "experience_summary", None):
+#         lines.append(f"Domain & Experience Summary: {profile.experience_summary}")
 
-    if getattr(profile, "working_style", None):
-        lines.append(f"Working Style: {', '.join(profile.working_style)}")
+#     if getattr(profile, "working_style", None):
+#         lines.append(f"Working Style: {', '.join(profile.working_style)}")
 
-    if getattr(profile, "certifications", None):
-        cert_names = [c.get("name", "") for c in profile.certifications if isinstance(c, dict) and c.get("name")]
-        if cert_names:
-            lines.append(f"Certifications: {', '.join(cert_names)}")
+#     if getattr(profile, "certifications", None):
+#         cert_names = [c.get("name", "") for c in profile.certifications if isinstance(c, dict) and c.get("name")]
+#         if cert_names:
+#             lines.append(f"Certifications: {', '.join(cert_names)}")
 
-    if getattr(profile, "work_history", None):
-        history_titles = [h.get("title", "") for h in profile.work_history if isinstance(h, dict) and h.get("title")]
-        if history_titles:
-            lines.append(f"Past Upwork Projects: {' | '.join(history_titles)}")
+#     if getattr(profile, "work_history", None):
+#         history_titles = [h.get("title", "") for h in profile.work_history if isinstance(h, dict) and h.get("title")]
+#         if history_titles:
+#             lines.append(f"Past Upwork Projects: {' | '.join(history_titles)}")
 
-    if getattr(profile, "testimonials", None):
-        quotes = [t.get("quote", "") for t in profile.testimonials if isinstance(t, dict) and t.get("quote")]
-        if quotes:
-            lines.append(f"Client Endorsement Highlights: {' '.join(quotes[:2])}")
+#     if getattr(profile, "testimonials", None):
+#         quotes = [t.get("quote", "") for t in profile.testimonials if isinstance(t, dict) and t.get("quote")]
+#         if quotes:
+#             lines.append(f"Client Endorsement Highlights: {' '.join(quotes[:2])}")
 
-    return "\n".join(lines)
+#     return "\n".join(lines)
 
 
 def build_job_text(job_title: str, job_description: str, required_skills: Optional[List[str]] = None) -> str:
