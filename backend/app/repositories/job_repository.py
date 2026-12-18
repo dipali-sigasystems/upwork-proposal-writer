@@ -19,7 +19,6 @@ class JobRepository:
 
         self.db.add(job)
         await self.db.flush()
-        await self.db.refresh(job)
 
         return job
 
@@ -59,7 +58,6 @@ class JobRepository:
             setattr(job, key, value)
 
         await self.db.flush()
-        await self.db.refresh(job)
 
         return job
 

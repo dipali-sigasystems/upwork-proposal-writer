@@ -25,9 +25,6 @@ class ProposalRepository:
         # Execute pending SQL statements without committing.
         await self.db.flush()
 
-        # Load generated database values.
-        await self.db.refresh(proposal)
-
         return proposal
 
     # Get a proposal using its UUID.
@@ -79,9 +76,6 @@ class ProposalRepository:
 
         # Apply changes to the database transaction.
         await self.db.flush()
-
-        # Reload updated values.
-        await self.db.refresh(proposal)
 
         return proposal
 

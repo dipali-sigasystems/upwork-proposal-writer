@@ -68,8 +68,6 @@ class ProfileRepository:
         self.db.add(profile)
 
         await self.db.flush()
-        await self.db.refresh(profile)
-        await self.db.refresh(profile, attribute_names=["skills"])
 
         return profile
 
@@ -134,8 +132,6 @@ class ProfileRepository:
             setattr(profile, key, value)
 
         await self.db.flush()
-        await self.db.refresh(profile)
-        await self.db.refresh(profile, attribute_names=["skills"])
 
         return profile
 

@@ -16,7 +16,6 @@ class MatchingRepository:
         match = MatchResult(**data)
         self.db.add(match)
         await self.db.flush()
-        await self.db.refresh(match)
         return match
 
     async def get_by_id(self, match_id: UUID) -> MatchResult | None:
@@ -60,7 +59,6 @@ class MatchingRepository:
             setattr(match, key, value)
 
         await self.db.flush()
-        await self.db.refresh(match)
 
         return match
 
