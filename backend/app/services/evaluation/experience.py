@@ -167,9 +167,7 @@ def evaluate_experience(
         2,
     )
 
-    best_match_index = int(
-        np.argmax(requirement_scores)
-    )
+  
 
     best_match = matched_requirements[0] if matched_requirements else None
 

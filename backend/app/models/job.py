@@ -1,6 +1,14 @@
+
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Enum, Float, String, Text
+from pgvector.sqlalchemy import Vector
+
+from sqlalchemy import (
+    Enum,
+    Float,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import (
@@ -16,10 +24,18 @@ if TYPE_CHECKING:
     from app.models.proposal import Proposal
 
 
-class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Job(
+    UUIDPrimaryKeyMixin,
+    TimestampMixin,
+    Base,
+):
     """Represents an Upwork job description."""
 
     __tablename__ = "jobs"
+
+    # -----------------------------------------------------
+    # Job Information
+    # -----------------------------------------------------
 
     title: Mapped[str] = mapped_column(
         String(300),
@@ -30,6 +46,10 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Text,
         nullable=False,
     )
+
+    # -----------------------------------------------------
+    # Budget Information
+    # -----------------------------------------------------
 
     budget_min: Mapped[float | None] = mapped_column(
         Float,
@@ -51,8 +71,15 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
 
+    # -----------------------------------------------------
+    # Job Requirements
+    # -----------------------------------------------------
+
     experience_level: Mapped[ExperienceLevel | None] = mapped_column(
-        Enum(ExperienceLevel, name="experience_level_enum"),
+        Enum(
+            ExperienceLevel,
+            name="experience_level_enum",
+        ),
         nullable=True,
     )
 
@@ -71,13 +98,32 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
 
+    # -----------------------------------------------------
+    # Status
+    # -----------------------------------------------------
+
     status: Mapped[JobStatus] = mapped_column(
-        Enum(JobStatus, name="job_status_enum"),
+        Enum(
+            JobStatus,
+            name="job_status_enum",
+        ),
         default=JobStatus.DRAFT,
         nullable=False,
     )
 
+    # -----------------------------------------------------
+    # AI Embedding
+    # -----------------------------------------------------
+
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(384),
+        nullable=True,
+    )
+
+    # -----------------------------------------------------
     # Relationships
+    # -----------------------------------------------------
+
     matches: Mapped[list["MatchResult"]] = relationship(
         back_populates="job",
         cascade="all, delete-orphan",

@@ -31,17 +31,25 @@ from app.services.evaluation.requirements import (
 from app.services.evaluation.scoring import (
     calculate_weighted_score,
 )
+from app.services.evaluation.service import (
+    assess_proposal_confidence as assess_evaluation_confidence,
+    evaluate_freelancer,
+    evaluate_job_suitability,
+)
 from app.services.evaluation.skills import (
     evaluate_skills,
 )
 
 __all__ = [
+    "assess_evaluation_confidence",
     "assess_proposal_confidence",
     "calculate_weighted_score",
     "cosine_similarity_matrix",
     "embed_texts",
     "evaluate_budget",
     "evaluate_experience",
+    "evaluate_freelancer",
+    "evaluate_job_suitability",
     "evaluate_portfolio",
     "evaluate_skills",
     "evaluate_timeline",
