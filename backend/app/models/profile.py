@@ -1,3 +1,4 @@
+
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -5,12 +6,12 @@ from pgvector.sqlalchemy import Vector
 
 from sqlalchemy import (
     Boolean,
+    Column,
     Enum,
     ForeignKey,
     Numeric,
     String,
     Table,
-    Column,
     Text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -29,6 +30,10 @@ if TYPE_CHECKING:
     from app.models.skill import Skill
 
 
+# ---------------------------------------------------------
+# Profile Skills Association Table
+# ---------------------------------------------------------
+
 profile_skills = Table(
     "profile_skills",
     Base.metadata,
@@ -45,6 +50,10 @@ profile_skills = Table(
 )
 
 
+# ---------------------------------------------------------
+# Profile Model
+# ---------------------------------------------------------
+
 class Profile(
     UUIDPrimaryKeyMixin,
     TimestampMixin,
@@ -54,7 +63,9 @@ class Profile(
 
     __tablename__ = "profiles"
 
-    # Basic information
+    # -----------------------------------------------------
+    # Basic Information
+    # -----------------------------------------------------
 
     name: Mapped[str] = mapped_column(
         String(150),
@@ -76,7 +87,9 @@ class Profile(
         nullable=True,
     )
 
-    # Professional information
+    # -----------------------------------------------------
+    # Professional Information
+    # -----------------------------------------------------
 
     hourly_rate: Mapped[Decimal | None] = mapped_column(
         Numeric(10, 2),
@@ -102,7 +115,9 @@ class Profile(
         nullable=False,
     )
 
-    # Upwork performance information
+    # -----------------------------------------------------
+    # Upwork Performance Information
+    # -----------------------------------------------------
 
     location: Mapped[str | None] = mapped_column(
         String(255),
@@ -133,40 +148,50 @@ class Profile(
         Numeric(12, 2),
         nullable=True,
     )
-    
+
     currency: Mapped[str] = mapped_column(
-    String(10),
-    nullable=False,
-    default="USD"
-)
-    # Additional flexible information
+        String(10),
+        nullable=False,
+        default="USD",
+    )
+
+    # -----------------------------------------------------
+    # Additional Information
+    # -----------------------------------------------------
 
     additional_information: Mapped[dict | None] = mapped_column(
         JSONB,
         nullable=True,
     )
 
-    # Embedding - dimension must match the chosen model
+    # -----------------------------------------------------
+    # Embedding
+    # -----------------------------------------------------
 
     embedding: Mapped[list[float] | None] = mapped_column(
-        Vector(1536),
+        Vector(384),
         nullable=True,
     )
 
+    # -----------------------------------------------------
     # Status
+    # -----------------------------------------------------
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
         nullable=False,
     )
+
+    # -----------------------------------------------------
     # Relationships
+    # -----------------------------------------------------
 
     projects: Mapped[list["Project"]] = relationship(
-    back_populates="profile",
-    cascade="all, delete-orphan",
-    passive_deletes=True,
-)
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     skills: Mapped[list["Skill"]] = relationship(
         secondary=profile_skills,

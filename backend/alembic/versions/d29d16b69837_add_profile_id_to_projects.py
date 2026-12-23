@@ -1,9 +1,8 @@
-
-"""Add profile_id and new fields to projects."""
+"""Add profile_id to projects."""
 
 from alembic import op
 import sqlalchemy as sa
-
+from sqlalchemy.dialects import postgresql
 
 revision = "d29d16b69837"
 down_revision = "ffceb897ad10"
@@ -14,29 +13,11 @@ depends_on = None
 def upgrade() -> None:
     op.add_column(
         "projects",
-        sa.Column("profile_id", sa.UUID(), nullable=False),
-    )
-
-    op.add_column(
-        "projects",
-        sa.Column("role", sa.String(length=150), nullable=False),
-    )
-
-    op.add_column(
-        "projects",
-        sa.Column("project_description", sa.Text(), nullable=False),
-    )
-
-    op.add_column(
-        "projects",
-        sa.Column("live_url", sa.String(length=500), nullable=True),
-    )
-
-    op.create_index(
-        "ix_projects_profile_id",
-        "projects",
-        ["profile_id"],
-        unique=False,
+        sa.Column(
+            "profile_id",
+            postgresql.UUID(as_uuid=True),
+            nullable=True,
+        ),
     )
 
     op.create_foreign_key(
@@ -48,20 +29,21 @@ def upgrade() -> None:
         ondelete="CASCADE",
     )
 
+    op.create_index(
+        "ix_projects_profile_id",
+        "projects",
+        ["profile_id"],
+        unique=False,
+    )
+
 
 def downgrade() -> None:
+    op.drop_index("ix_projects_profile_id", table_name="projects")
+
     op.drop_constraint(
         "fk_projects_profile_id_profiles",
         "projects",
         type_="foreignkey",
     )
 
-    op.drop_index(
-        "ix_projects_profile_id",
-        table_name="projects",
-    )
-
-    op.drop_column("projects", "live_url")
-    op.drop_column("projects", "project_description")
-    op.drop_column("projects", "role")
     op.drop_column("projects", "profile_id")

@@ -11,34 +11,23 @@ from app.repositories.profile_repository import ProfileRepository
 class ProjectService:
 
     def __init__(self, db: AsyncSession):
-        self.db = db
         self.project_repository = ProjectRepository(db)
         self.profile_repository = ProfileRepository(db)
 
     # Create project
     async def create_project(self, data: dict):
+        profile_id = data.get("profile_id")
 
-        try:
-            profile_id = data.get("profile_id")
+        profile = await self.profile_repository.get_by_id(profile_id)
 
-            # Check whether profile exists
-            profile = await self.profile_repository.get_by_id(profile_id)
+        if not profile:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Profile not found",
+            )
 
-            if not profile:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Profile not found",
-                )
-
-            project = await self.project_repository.create(data)
-
-            await self.db.commit()
-
-            return await self.project_repository.get_by_id(project.id)
-
-        except Exception:
-            await self.db.rollback()
-            raise
+        project = await self.project_repository.create(data)
+        return await self.project_repository.get_by_id(project.id)
 
     # Get project by ID
     async def get_project(self, project_id: UUID):
@@ -67,41 +56,24 @@ class ProjectService:
             profile_id=profile_id,
         )
 
+
+
     # Update project
     async def update_project(
         self,
         project_id: UUID,
         data: dict,
     ):
-
         project = await self.get_project(project_id)
-
-        try:
-            updated_project = await self.project_repository.update(
-                project,
-                data,
-            )
-
-            await self.db.commit()
-
-            return await self.project_repository.get_by_id(
-                updated_project.id
-            )
-
-        except Exception:
-            await self.db.rollback()
-            raise
+        updated_project = await self.project_repository.update(
+            project,
+            data,
+        )
+        return await self.project_repository.get_by_id(
+            updated_project.id
+        )
 
     # Delete project
     async def delete_project(self, project_id: UUID):
-
         project = await self.get_project(project_id)
-
-        try:
-            await self.project_repository.delete(project)
-
-            await self.db.commit()
-
-        except Exception:
-            await self.db.rollback()
-            raise
+        await self.project_repository.delete(project)

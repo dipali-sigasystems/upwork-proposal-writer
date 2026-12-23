@@ -1,36 +1,97 @@
 
-from typing import Optional, List
-from pydantic import Field
-from .common import BaseSchema, TimestampSchema
+from uuid import UUID
+
+from pydantic import Field, ConfigDict
+
+from app.schemas.common import BaseSchema, TimestampSchema
+from app.models.enums import ProposalStatus, ProposalTone
 
 
-class ProposalGenerateRequest(BaseSchema):
-    job_id: int
-    profile_id: Optional[int] = None
-    tone: str = "professional"
-    length: str = "medium"
-    include_portfolio_links: bool = True
-    include_questions: bool = True
-    additional_instructions: Optional[str] = None
+# Schema for creating a new proposal.
+class ProposalCreate(BaseSchema):
+
+    # Job and freelancer profile associated with the proposal.
+    job_id: UUID
+    profile_id: UUID
+
+    # Proposal version number (starts from 1).
+    version: int = Field(default=1, ge=1)
+
+    # Complete proposal content.
+    content: str = Field(..., min_length=20)
+
+    # Opening sentence of the proposal.
+    opening_hook: str | None = None
+
+    # Writing tone of the proposal.
+    tone: ProposalTone = ProposalTone.PROFESSIONAL
+
+    # AI model used to generate the proposal.
+    ai_model: str | None = None
+
+    # Version of the AI prompt.
+    prompt_version: str | None = None
+
+    # AI generation settings stored as JSON.
+    generation_parameters: dict | None = None
+
+    # Optional proposal quality score.
+    quality_score: float | None = Field(default=None, ge=0, le=100)
+
+    # Additional notes added by the user.
+    user_notes: str | None = None
 
 
+# Schema for updating an existing proposal.
 class ProposalUpdate(BaseSchema):
-    proposal_text: Optional[str] = None
-    tone: Optional[str] = None
-    status: Optional[str] = None
+
+    # Updated proposal content.
+    content: str | None = Field(default=None, min_length=20)
+
+    # Updated opening sentence.
+    opening_hook: str | None = None
+
+    # Updated writing tone.
+    tone: ProposalTone | None = None
+
+    # Updated proposal status.
+    status: ProposalStatus | None = None
+
+    # Updated AI generation settings.
+    generation_parameters: dict | None = None
+
+    # Updated quality score.
+    quality_score: float | None = Field(default=None, ge=0, le=100)
+
+    # Updated user notes.
+    user_notes: str | None = None
 
 
+# Schema for returning proposal data.
 class ProposalResponse(TimestampSchema):
-    id: int
-    job_id: int
-    profile_id: int
-    proposal_text: str
-    tone: str
-    status: str
-    selected_portfolio_ids: List[int] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    job_id: UUID
+    profile_id: UUID
+
+    version: int
+    content: str
+    opening_hook: str | None
+
+    tone: ProposalTone
+    status: ProposalStatus
+
+    ai_model: str | None
+    prompt_version: str | None
+    generation_parameters: dict | None
+
+    quality_score: float | None
+    user_notes: str | None
 
 
-class ProposalGenerateResponse(BaseSchema):
-    proposal: ProposalResponse
-    used_profile: str
-    selected_projects: List[str] = []
+# Schema for returning multiple proposals.
+class ProposalListResponse(BaseSchema):
+    items: list[ProposalResponse]
+    total: int

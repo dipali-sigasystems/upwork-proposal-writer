@@ -39,10 +39,14 @@ def get_profile_service(
 )
 async def create_profile(
     payload: ProfileCreate,
-    service: Annotated[ProfileService, Depends(get_profile_service)]
+    service: Annotated[ProfileService, Depends(get_profile_service)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
-
-    return await service.create_profile(payload)
+    profile = await service.create_profile(payload)
+    await db.commit()
+    await db.refresh(profile)
+    await db.refresh(profile, attribute_names=["skills"])
+    return profile
 
 
 @router.get(
@@ -91,9 +95,9 @@ async def get_profile(
 async def update_profile(
     payload: ProfileUpdate,
     profile_id: UUID,
-    service: ProfileService = Depends(get_profile_service)
+    service: ProfileService = Depends(get_profile_service),
+    db: AsyncSession = Depends(get_db),
 ):
-
     profile = await service.update_profile(
         profile_id,
         payload
@@ -105,7 +109,9 @@ async def update_profile(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found"
         )
-
+    await db.commit()
+    await db.refresh(profile)
+    await db.refresh(profile, attribute_names=["skills"])
     return profile
 
 
@@ -115,9 +121,9 @@ async def update_profile(
 )
 async def delete_profile(
     profile_id: UUID,
-    service: ProfileService = Depends(get_profile_service)
+    service: ProfileService = Depends(get_profile_service),
+    db: AsyncSession = Depends(get_db),
 ):
-
     deleted = await service.delete_profile(profile_id)
 
     if not deleted:
@@ -126,5 +132,5 @@ async def delete_profile(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found"
         )
-
+    await db.commit()
     return None

@@ -2,8 +2,7 @@
 
 from alembic import op
 
-
-revision = "YOUR_NEW_REVISION_ID"
+revision = "9c74581c3c21"
 down_revision = "d29d16b69837"
 branch_labels = None
 depends_on = None

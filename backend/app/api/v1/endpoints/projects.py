@@ -37,10 +37,13 @@ async def create_project(
     db: AsyncSession = Depends(get_db),
 ):
     service = ProjectService(db)
-
-    return await service.create_project(
+    project = await service.create_project(
         payload.model_dump(mode="json")
     )
+    await db.commit()
+    await db.refresh(project)
+    await db.refresh(project, attribute_names=["skills"])
+    return project
 
 
 # Get all projects
@@ -88,14 +91,17 @@ async def update_project(
     db: AsyncSession = Depends(get_db),
 ):
     service = ProjectService(db)
-
-    return await service.update_project(
+    project = await service.update_project(
         project_id,
         payload.model_dump(
             mode="json",
             exclude_unset=True,
         ),
     )
+    await db.commit()
+    await db.refresh(project)
+    await db.refresh(project, attribute_names=["skills"])
+    return project
 
 
 # Delete project
@@ -108,7 +114,6 @@ async def delete_project(
     db: AsyncSession = Depends(get_db),
 ):
     service = ProjectService(db)
-
     await service.delete_project(project_id)
-
+    await db.commit()
     return None

@@ -1,245 +1,538 @@
+
 """
 Embedding Service.
 
-Provides vector embedding generation using the free Sentence-Transformers model
-('sentence-transformers/all-MiniLM-L6-v2') run locally on CPU through fastembed
-(ONNX runtime, no torch), with a fallback to the Hugging Face Inference API.
+Responsibilities:
+1. Generate embeddings using FastEmbed locally.
+2. Use Hugging Face Inference API as a fallback.
+3. Build structured text for profiles, jobs, and projects.
+4. Calculate cosine similarity.
+5. Save generated embeddings using the async repository.
+
+Embedding model:
+sentence-transformers/all-MiniLM-L6-v2
+
+Embedding dimensions: 384
 """
 
-from typing import List, Optional, Any, Dict
-import os
-import math
+from __future__ import annotations
+
+import asyncio
 import logging
+import math
 from threading import Lock
+from typing import Any, Optional
+from uuid import UUID
 
-try:
-    import numpy as np
-except ImportError:
-    np = None
+import httpx
+
 from app.core.config import settings
-from app.schemas.profile import ProfileBase
+from app.repositories.embedding_repository import EmbeddingRepository
 
+from app.models.embedding import EMBEDDING_DIMENSION
 logger = logging.getLogger(__name__)
 
-# Constants
-EMBEDDING_DIM: int = 384
-DEFAULT_ZERO_VECTOR: List[float] = [0.0] * EMBEDDING_DIM
+
 
 _model = None
 _model_lock = Lock()
 
 
 class EmbeddingError(Exception):
-    """Raised when every embedding strategy fails."""
+    """Raised when embedding generation fails."""
 
+
+# ---------------------------------------------------------
+# MODEL LOADING
+# ---------------------------------------------------------
 
 def get_embedding_model():
     """
-    Lazy-loads and returns the singleton fastembed TextEmbedding model.
-    Runs locally on CPU without torch, so it needs far less memory than
-    sentence-transformers. Set USE_LOCAL_EMBEDDINGS=false to skip it.
+    Load FastEmbed model lazily.
+
+    The model is loaded only once and reused.
     """
+
     global _model
+
     if _model is not None:
         return _model
-    if os.getenv("USE_LOCAL_EMBEDDINGS", "true").lower() == "false":
-        return None
 
     with _model_lock:
         if _model is not None:
             return _model
+
         try:
             from fastembed import TextEmbedding
-            logger.info(f"Loading fastembed model: {settings.EMBEDDING_MODEL_NAME}")
-            _model = TextEmbedding(model_name=settings.EMBEDDING_MODEL_NAME)
-            logger.info("Embedding model successfully initialized.")
-            return _model
-        except Exception as e:
-            logger.error(f"Failed to load fastembed model: {e}")
+
+            _model = TextEmbedding(
+                model_name=settings.EMBEDDING_MODEL_NAME
+            )
+
+            logger.info("FastEmbed model loaded successfully.")
+
+        except Exception as exc:
+            logger.warning(
+                "Could not load FastEmbed model: %s",
+                exc,
+            )
+
             return None
 
+    return _model
 
-def generate_embedding(text: str) -> List[float]:
+
+# ---------------------------------------------------------
+# EMBEDDING VALIDATION
+# ---------------------------------------------------------
+
+def validate_embedding(
+    embedding: list[float],
+) -> list[float]:
     """
-    Generates a 384-dimensional dense vector embedding for the input text.
-
-    Args:
-        text (str): Input text string to vectorize.
-
-    Returns:
-        List[float]: Normalized 384-dimensional floating point vector.
+    Validate embedding dimensions and values.
     """
-    clean_text = text.strip() if text else ""
-    if not clean_text:
-        return DEFAULT_ZERO_VECTOR.copy()
 
-    # Strategy 1: Local fastembed execution (same all-MiniLM-L6-v2 model, no torch)
+    if len(embedding) != EMBEDDING_DIMENSION:
+        raise EmbeddingError(
+            f"Expected {EMBEDDING_DIMENSION} dimensions, "
+            f"received {len(embedding)}."
+        )
+
+    if not all(math.isfinite(float(value)) for value in embedding):
+        raise EmbeddingError(
+            "Embedding contains invalid numeric values."
+        )
+
+    return [float(value) for value in embedding]
+
+
+# ---------------------------------------------------------
+# EMBEDDING GENERATION
+# ---------------------------------------------------------
+
+def generate_embedding(text: str) -> list[float]:
+    """
+    Generate embedding using FastEmbed.
+
+    Falls back to Hugging Face if local generation fails.
+    """
+
+    if not text or not text.strip():
+        raise EmbeddingError(
+            "Cannot generate embedding from empty text."
+        )
+
+    clean_text = text.strip()
+
+    # Strategy 1: Local FastEmbed
     model = get_embedding_model()
+
     if model is not None:
         try:
-            vec = [float(x) for x in next(iter(model.embed([clean_text])))]
-            norm = math.sqrt(sum(x * x for x in vec)) or 1.0
-            return [x / norm for x in vec]
-        except Exception as encode_err:
-            logger.error(f"Local encoding failed: {encode_err}. Attempting fallback.")
+            embeddings = list(model.embed([clean_text]))
 
-    # Strategy 2: Hugging Face Inference API if HF_TOKEN is configured
-    # (may require prepaid credits: a 402 response means no credits left)
+            if not embeddings:
+                raise EmbeddingError(
+                    "FastEmbed returned an empty result."
+                )
+
+            vector = validate_embedding(
+                embeddings[0].tolist()
+                if hasattr(embeddings[0], "tolist")
+                else list(embeddings[0])
+            )
+
+            return normalize_embedding(vector)
+
+        except Exception as exc:
+            logger.warning(
+                "Local embedding generation failed: %s",
+                exc,
+            )
+
+    # Strategy 2: Hugging Face fallback
     if settings.HF_TOKEN:
         try:
-            import httpx
-            headers = {"Authorization": f"Bearer {settings.HF_TOKEN}", "x-wait-for-model": "true"}
-            api_url = (
-                "https://router.huggingface.co/hf-inference/models/"
-                f"{settings.EMBEDDING_MODEL_NAME}/pipeline/feature-extraction"
+            vector = generate_huggingface_embedding(clean_text)
+            return normalize_embedding(vector)
+
+        except Exception as exc:
+            logger.exception(
+                "Hugging Face embedding generation failed."
             )
-            with httpx.Client(timeout=30.0) as client:
-                response = client.post(api_url, headers=headers, json={"inputs": clean_text})
-                if response.status_code == 200:
-                    emb = response.json()
-                    if isinstance(emb, list) and len(emb) > 0:
-                        if isinstance(emb[0], list):
-                            emb = emb[0]
-                        # Ensure exactly EMBEDDING_DIM length
-                        if len(emb) >= EMBEDDING_DIM:
-                            return [float(x) for x in emb[:EMBEDDING_DIM]]
-                        return [float(x) for x in emb] + [0.0] * (EMBEDDING_DIM - len(emb))
-                else:
-                    logger.error(f"HF API returned {response.status_code}: {response.text[:200]}")
-        except Exception as api_err:
-            logger.error(f"Hugging Face Inference API embedding failed: {api_err}")
+            raise EmbeddingError(
+                "Both embedding providers failed."
+            ) from exc
 
-    # No strategy worked
-    logger.error("All embedding strategies failed.")
-    raise EmbeddingError("Could not generate embedding")
+    raise EmbeddingError(
+        "Embedding generation failed. "
+        "FastEmbed unavailable and HF_TOKEN not configured."
+    )
 
 
-def build_profile_text(profile: ProfileBase) -> str:
+def normalize_embedding(
+    embedding: list[float],
+) -> list[float]:
     """
-    Builds a structured semantic representation of a freelancer profile
-    for generating domain-dense vector embeddings.
-
-    Args:
-        profile (ProfileBase): The candidate profile object.
-
-    Returns:
-        str: Multi-line aggregated text chunk.
+    Normalize embedding using L2 normalization.
     """
-    skills_formatted = ", ".join(profile.skills) if profile.skills else "General Software Development"
-    lines = [
-        f"Professional Headline: {profile.title}",
-        f"Core Technical Competencies: {skills_formatted}",
-        f"Executive Bio: {profile.bio}",
+
+    vector = validate_embedding(embedding)
+
+    magnitude = math.sqrt(
+        sum(value * value for value in vector)
+    )
+
+    if magnitude == 0:
+        raise EmbeddingError(
+            "Cannot normalize a zero embedding."
+        )
+
+    return [
+        value / magnitude
+        for value in vector
     ]
 
-    if getattr(profile, "specialized_role", None):
-        lines.append(f"Specialized Focus: {profile.specialized_role}")
 
-    if getattr(profile, "agency", None):
-        agency_info = f"Agency Affiliation: {profile.agency}"
-        if getattr(profile, "job_success_score", None):
-            agency_info += f" ({profile.job_success_score})"
-        lines.append(agency_info)
-
-    if getattr(profile, "experience_summary", None):
-        lines.append(f"Domain & Experience Summary: {profile.experience_summary}")
-
-    if getattr(profile, "working_style", None):
-        lines.append(f"Working Style: {', '.join(profile.working_style)}")
-
-    if getattr(profile, "certifications", None):
-        cert_names = [c.get("name", "") for c in profile.certifications if isinstance(c, dict) and c.get("name")]
-        if cert_names:
-            lines.append(f"Certifications: {', '.join(cert_names)}")
-
-    if getattr(profile, "work_history", None):
-        history_titles = [h.get("title", "") for h in profile.work_history if isinstance(h, dict) and h.get("title")]
-        if history_titles:
-            lines.append(f"Past Upwork Projects: {' | '.join(history_titles)}")
-
-    if getattr(profile, "testimonials", None):
-        quotes = [t.get("quote", "") for t in profile.testimonials if isinstance(t, dict) and t.get("quote")]
-        if quotes:
-            lines.append(f"Client Endorsement Highlights: {' '.join(quotes[:2])}")
-
-    return "\n".join(lines)
-
-
-def build_job_text(job_title: str, job_description: str, required_skills: Optional[List[str]] = None) -> str:
+def generate_huggingface_embedding(
+    text: str,
+) -> list[float]:
     """
-    Builds a semantic query text representation from an Upwork job post.
-
-    Args:
-        job_title (str): Title of the job posting.
-        job_description (str): Full text of the requirements.
-        required_skills (Optional[List[str]]): Tagged required skills.
-
-    Returns:
-        str: Structured query text for vector search.
+    Generate embedding through Hugging Face Inference API.
     """
-    sections = [
+
+    url = (
+        "https://router.huggingface.co/hf-inference/models/"
+        f"{settings.EMBEDDING_MODEL_NAME}"
+        "/pipeline/feature-extraction"
+    )
+
+    headers = {
+        "Authorization": f"Bearer {settings.HF_TOKEN}",
+        "Content-Type": "application/json",
+    }
+
+    response = httpx.post(
+        url,
+        headers=headers,
+        json={"inputs": text},
+        timeout=60.0,
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+
+    # Convert response into a Python list.
+    if not isinstance(result, list) or not result:
+        raise EmbeddingError(
+            "Invalid Hugging Face response."
+        )
+
+    # Handle [1, 384] or [tokens, 384] output.
+    if isinstance(result[0], list):
+        if len(result) == 1:
+            result = result[0]
+        else:
+            # Mean pooling for token-level embeddings.
+            if any(
+                not isinstance(row, list)
+                or len(row) != EMBEDDING_DIMENSION
+                for row in result
+            ):
+                raise EmbeddingError(
+                    "Invalid token embedding dimensions."
+                )
+
+            result = [
+                sum(float(row[i]) for row in result)
+                / len(result)
+                for i in range(EMBEDDING_DIMENSION)
+            ]
+
+    return validate_embedding(
+        [float(value) for value in result]
+    )
+
+
+# ---------------------------------------------------------
+# PROFILE TEXT BUILDER
+# ---------------------------------------------------------
+
+def build_profile_text(profile: Any) -> str:
+    """
+    Build searchable text from freelancer profile.
+    """
+
+    parts = []
+
+    fields = [
+        ("Name", getattr(profile, "name", None)),
+        ("Title", getattr(profile, "title", None)),
+        ("Overview", getattr(profile, "overview", None)),
+        ("Category", getattr(profile, "category", None)),
+        (
+            "Experience Level",
+            getattr(profile, "experience_level", None),
+        ),
+        (
+            "Additional Information",
+            getattr(profile, "additional_information", None),
+        ),
+    ]
+
+    for label, value in fields:
+        if value:
+            parts.append(f"{label}: {value}")
+
+    skills = getattr(profile, "skills", None) or []
+
+    skill_names = []
+
+    for skill in skills:
+        if isinstance(skill, str):
+            skill_names.append(skill)
+
+        elif getattr(skill, "name", None):
+            skill_names.append(skill.name)
+
+    if skill_names:
+        parts.append(
+            "Skills: " + ", ".join(skill_names)
+        )
+
+    return "\n".join(parts)
+
+
+# ---------------------------------------------------------
+# JOB TEXT BUILDER
+# ---------------------------------------------------------
+
+
+def build_job_text(
+    job_title: str,
+    job_description: str,
+    category: str | None = None,
+    experience_level: Any = None,
+    project_duration: str | None = None,
+) -> str:
+    """Build meaningful text for job embedding."""
+
+    parts = [
         f"Job Title: {job_title}",
-        f"Job Scope & Description: {job_description}",
+        f"Job Description: {job_description}",
     ]
-    if required_skills:
-        sections.append(f"Required Skills: {', '.join(required_skills)}")
-    return "\n".join(sections)
 
+    if category:
+        parts.append(f"Category: {category}")
+
+    if experience_level:
+        parts.append(f"Experience Level: {experience_level}")
+
+    if project_duration:
+        parts.append(f"Project Duration: {project_duration}")
+
+    return "\n".join(parts)
+
+
+
+# ---------------------------------------------------------
+# PROJECT TEXT BUILDER
+# ---------------------------------------------------------
 
 def build_project_text(
     title: str,
     role: Optional[str] = None,
     project_description: Optional[str] = None,
-    skills: Optional[List[str]] = None,
+    skills: Optional[list[Any]] = None,
     project_overview: Optional[str] = None,
-    related_builds: Optional[str] = None,
-    **kwargs
+    related_builds: Optional[list[str]] = None,
+    **kwargs,
 ) -> str:
     """
-    Builds clean semantic text representation of an individual portfolio project,
-    incorporating project title, role, project description, skills, overview, and related builds.
+    Build searchable text from portfolio project.
     """
-    sections = [f"Project Title: {title}"]
+
+    parts = []
+
+    if title:
+        parts.append(f"Project Title: {title}")
+
     if role:
-        sections.append(f"My Role: {role}")
+        parts.append(f"Role: {role}")
+
     if project_description:
-        sections.append(f"Project Description: {project_description}")
-    if skills:
-        sections.append(f"Skills and Deliverables: {', '.join(skills)}")
+        parts.append(
+            f"Project Description: {project_description}"
+        )
+
     if project_overview:
-        sections.append(f"Project Overview: {project_overview}")
+        parts.append(
+            f"Project Overview: {project_overview}"
+        )
+
+    if skills:
+        skill_names = []
+
+        for skill in skills:
+            if isinstance(skill, str):
+                skill_names.append(skill)
+
+            elif getattr(skill, "name", None):
+                skill_names.append(skill.name)
+
+        if skill_names:
+            parts.append(
+                "Technologies: " + ", ".join(skill_names)
+            )
+
     if related_builds:
-        sections.append(f"Related Builds & Tools: {related_builds}")
-    return "\n".join(sections)
+        parts.append(
+            "Related Builds: " + ", ".join(related_builds)
+        )
+
+    return "\n".join(parts)
 
 
-def calculate_cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
+# ---------------------------------------------------------
+# COSINE SIMILARITY
+# ---------------------------------------------------------
+
+def calculate_cosine_similarity(
+    vec_a: list[float],
+    vec_b: list[float],
+) -> float:
     """
-    Computes cosine similarity between two vector lists.
-
-    Args:
-        vec_a (List[float]): First embedding vector.
-        vec_b (List[float]): Second embedding vector.
-
-    Returns:
-        float: Cosine similarity score between -1.0 and 1.0 (typically 0.0 to 1.0).
+    Calculate cosine similarity between two vectors.
     """
-    if not vec_a or not vec_b or len(vec_a) != len(vec_b):
+
+    if len(vec_a) != len(vec_b):
+        raise ValueError(
+            "Embedding dimensions must be equal."
+        )
+
+    dot_product = sum(
+        a * b for a, b in zip(vec_a, vec_b)
+    )
+
+    magnitude_a = math.sqrt(
+        sum(a * a for a in vec_a)
+    )
+
+    magnitude_b = math.sqrt(
+        sum(b * b for b in vec_b)
+    )
+
+    if magnitude_a == 0 or magnitude_b == 0:
         return 0.0
 
-    if np is not None:
-        a = np.asarray(vec_a, dtype=np.float32)
-        b = np.asarray(vec_b, dtype=np.float32)
-        norm_a = np.linalg.norm(a)
-        norm_b = np.linalg.norm(b)
-        if norm_a == 0.0 or norm_b == 0.0:
-            return 0.0
-        return float(np.dot(a, b) / (norm_a * norm_b))
+    return dot_product / (
+        magnitude_a * magnitude_b
+    )
 
-    # Pure Python math fallback (zero dependency)
-    dot = sum(x * y for x, y in zip(vec_a, vec_b))
-    norm_a = math.sqrt(sum(x * x for x in vec_a))
-    norm_b = math.sqrt(sum(y * y for y in vec_b))
-    if norm_a == 0.0 or norm_b == 0.0:
-        return 0.0
-    return float(dot / (norm_a * norm_b))
+
+# ---------------------------------------------------------
+# ASYNC EMBEDDING SERVICE
+# ---------------------------------------------------------
+
+
+class EmbeddingService:
+    """
+    Coordinates embedding generation and database storage.
+
+    Embedding generation runs in a worker thread.
+    Database operations use AsyncSession through the repository.
+    """
+
+    def __init__(self, db):
+        self.repository = EmbeddingRepository(db)
+
+    async def generate_profile_embedding(
+        self,
+        profile: Any,
+    ) -> list[float]:
+
+        text = build_profile_text(profile)
+
+        embedding = await asyncio.to_thread(
+            generate_embedding,
+            text,
+        )
+
+        result = await self.repository.update_profile_embedding(
+            profile.id,
+            embedding,
+        )
+
+        if result is None:
+            raise EmbeddingError(
+                f"Profile {profile.id} not found."
+            )
+
+        return embedding
+
+    async def generate_job_embedding(
+        self,
+        job: Any,
+    ) -> list[float]:
+        """Generate and save embedding for a job."""
+
+        text = build_job_text(
+            job_title=job.title,
+            job_description=job.description,
+            category=job.category,
+            experience_level=job.experience_level,
+            project_duration=job.project_duration,
+        )
+
+        embedding = await asyncio.to_thread(
+            generate_embedding,
+            text,
+        )
+
+        result = await self.repository.update_job_embedding(
+            job.id,
+            embedding,
+        )
+
+        if result is None:
+            raise EmbeddingError(
+                f"Job {job.id} not found."
+            )
+
+        return embedding
+
+    async def generate_project_embedding(
+        self,
+        project: Any,
+    ) -> list[float]:
+        """Generate and save embedding for a project."""
+
+        text = build_project_text(
+            title=getattr(project, "title", ""),
+            role=getattr(project, "role", None),
+            project_description=getattr(
+                project,
+                "project_description",
+                None,
+            ),
+            skills=getattr(project, "skills", None),
+        )
+
+        embedding = await asyncio.to_thread(
+            generate_embedding,
+            text,
+        )
+
+        result = await self.repository.update_project_embedding(
+            project.id,
+            embedding,
+        )
+
+        if result is None:
+            raise EmbeddingError(
+                f"Project {project.id} not found."
+            )
+
+        return embedding
