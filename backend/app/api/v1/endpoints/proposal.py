@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.models.enums import ProposalTone
 from app.schemas.proposal import (
     ProposalCreate,
     ProposalUpdate,
@@ -17,7 +18,56 @@ from app.services.proposal_service import ProposalService
 router = APIRouter(prefix="/proposals", tags=["Proposals"])
 
 
-# Create a new proposal.
+# ---------------------------------------------------------
+# Generate an AI proposal
+# ---------------------------------------------------------
+
+@router.post(
+    "/generate",
+    response_model=ProposalResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def generate_proposal(
+    job_id: UUID,
+    profile_id: UUID,
+    tone: ProposalTone = ProposalTone.PROFESSIONAL,
+    additional_instructions: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    service = ProposalService(db)
+
+    try:
+        proposal = await service.generate_and_save_proposal(
+            job_id=job_id,
+            profile_id=profile_id,
+            tone=tone,
+            additional_instructions=additional_instructions,
+        )
+
+        await db.commit()
+        await db.refresh(proposal)
+
+        return proposal
+
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    except Exception:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to generate proposal.",
+        )
+
+
+# ---------------------------------------------------------
+# Create a proposal manually
+# ---------------------------------------------------------
+
 @router.post(
     "/",
     response_model=ProposalResponse,
@@ -29,22 +79,20 @@ async def create_proposal(
 ):
     service = ProposalService(db)
 
-    # Convert the Pydantic schema into a dictionary.
     proposal_data = payload.model_dump(exclude_unset=True)
 
-    # Create the proposal through the service.
     proposal = await service.create_proposal(proposal_data)
 
-    # Save the transaction.
     await db.commit()
-
-    # Reload database-generated values.
     await db.refresh(proposal)
 
     return proposal
 
 
-# Get all proposals for a particular job.
+# ---------------------------------------------------------
+# Get all proposals for a particular job
+# ---------------------------------------------------------
+
 @router.get("/", response_model=ProposalListResponse)
 async def get_proposals_by_job(
     job_id: UUID,
@@ -63,7 +111,10 @@ async def get_proposals_by_job(
     return {"items": proposals, "total": total}
 
 
-# Get a single proposal by its UUID.
+# ---------------------------------------------------------
+# Get a single proposal
+# ---------------------------------------------------------
+
 @router.get("/{proposal_id}", response_model=ProposalResponse)
 async def get_proposal_by_id(
     proposal_id: UUID,
@@ -82,7 +133,10 @@ async def get_proposal_by_id(
     return proposal
 
 
-# Update an existing proposal.
+# ---------------------------------------------------------
+# Update an existing proposal
+# ---------------------------------------------------------
+
 @router.patch("/{proposal_id}", response_model=ProposalResponse)
 async def update_proposal(
     proposal_id: UUID,
@@ -99,7 +153,6 @@ async def update_proposal(
             detail="Proposal not found",
         )
 
-    # Include only fields supplied in the request.
     update_data = payload.model_dump(exclude_unset=True)
 
     proposal = await service.update_proposal(proposal, update_data)
@@ -110,7 +163,10 @@ async def update_proposal(
     return proposal
 
 
-# Delete an existing proposal.
+# ---------------------------------------------------------
+# Delete an existing proposal
+# ---------------------------------------------------------
+
 @router.delete(
     "/{proposal_id}",
     status_code=status.HTTP_204_NO_CONTENT,

@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     matching,
     proposal,
     evaluator,
+    skills
 )
 
 api_router = APIRouter()
@@ -31,3 +32,7 @@ api_router.include_router(proposal.router)
 
 # Evaluation endpoints
 api_router.include_router(evaluator.router)
+
+#Skills endpoints
+api_router.include_router(skills.router)
+
