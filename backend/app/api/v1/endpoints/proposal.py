@@ -190,3 +190,45 @@ async def delete_proposal(
     await db.commit()
 
     return None
+
+
+
+# ---------------------------------------------------------
+# Improve an existing AI proposal
+# ---------------------------------------------------------
+
+@router.post(
+    "/{proposal_id}/improve",
+    response_model=ProposalResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def improve_proposal(
+    proposal_id: UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    service = ProposalService(db)
+
+    try:
+        proposal = await service.improve_proposal(
+            proposal_id=proposal_id
+        )
+
+        await db.commit()
+        await db.refresh(proposal)
+
+        return proposal
+
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+    except Exception:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to improve proposal.",
+        )
+
