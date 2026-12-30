@@ -1,4 +1,5 @@
 
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -15,53 +16,59 @@ from app.schemas.proposal import (
 from app.services.proposal_service import ProposalService
 
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/proposals", tags=["Proposals"])
 
 
 # ---------------------------------------------------------
-# Generate an AI proposal
+# Generate an AI proposal with profile and project matching
 # ---------------------------------------------------------
 
 @router.post(
     "/generate",
-    response_model=ProposalResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def generate_proposal(
+async def generate_proposal_endpoint(
     job_id: UUID,
-    profile_id: UUID,
     tone: ProposalTone = ProposalTone.PROFESSIONAL,
-    additional_instructions: str | None = None,
+    additional_instructions: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ):
     service = ProposalService(db)
 
     try:
-        proposal = await service.generate_and_save_proposal(
+        result = await service.generate_and_save_proposal(
             job_id=job_id,
-            profile_id=profile_id,
             tone=tone,
             additional_instructions=additional_instructions,
         )
 
+        # The service returns a dictionary.
+        # Refresh only the actual Proposal model.
+        proposal = result["proposal"]
+
         await db.commit()
         await db.refresh(proposal)
 
-        return proposal
+        return result
 
     except ValueError as exc:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
-        )
+        ) from exc
 
-    except Exception:
+    except Exception as exc:
         await db.rollback()
+
+        logger.exception("Proposal generation failed")
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate proposal.",
-        )
+            detail=f"Failed to generate proposal: {str(exc)}",
+        ) from exc
 
 
 # ---------------------------------------------------------
@@ -79,14 +86,20 @@ async def create_proposal(
 ):
     service = ProposalService(db)
 
-    proposal_data = payload.model_dump(exclude_unset=True)
+    try:
+        proposal_data = payload.model_dump(exclude_unset=True)
 
-    proposal = await service.create_proposal(proposal_data)
+        proposal = await service.create_proposal(proposal_data)
 
-    await db.commit()
-    await db.refresh(proposal)
+        await db.commit()
+        await db.refresh(proposal)
 
-    return proposal
+        return proposal
+
+    except Exception:
+        await db.rollback()
+        logger.exception("Manual proposal creation failed")
+        raise
 
 
 # ---------------------------------------------------------
@@ -108,7 +121,10 @@ async def get_proposals_by_job(
         limit=limit,
     )
 
-    return {"items": proposals, "total": total}
+    return {
+        "items": proposals,
+        "total": total,
+    }
 
 
 # ---------------------------------------------------------
@@ -153,14 +169,23 @@ async def update_proposal(
             detail="Proposal not found",
         )
 
-    update_data = payload.model_dump(exclude_unset=True)
+    try:
+        update_data = payload.model_dump(exclude_unset=True)
 
-    proposal = await service.update_proposal(proposal, update_data)
+        proposal = await service.update_proposal(
+            proposal,
+            update_data,
+        )
 
-    await db.commit()
-    await db.refresh(proposal)
+        await db.commit()
+        await db.refresh(proposal)
 
-    return proposal
+        return proposal
+
+    except Exception:
+        await db.rollback()
+        logger.exception("Proposal update failed")
+        raise
 
 
 # ---------------------------------------------------------
@@ -190,7 +215,6 @@ async def delete_proposal(
     await db.commit()
 
     return None
-
 
 
 # ---------------------------------------------------------
@@ -223,12 +247,14 @@ async def improve_proposal(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
-        )
+        ) from exc
 
-    except Exception:
+    except Exception as exc:
         await db.rollback()
+
+        logger.exception("Proposal improvement failed")
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to improve proposal.",
-        )
-
+            detail=f"Failed to improve proposal: {str(exc)}",
+        ) from exc

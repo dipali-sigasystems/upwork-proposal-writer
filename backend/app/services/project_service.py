@@ -10,6 +10,11 @@ from app.services.embedding_service import (
     EmbeddingService,
     build_project_text,
 )
+from app.schemas.proposal import (
+    JobProposalData,
+    ProfileProposalData,
+    ProjectProposalData,
+)
 
 
 class ProjectService:

@@ -1,6 +1,8 @@
 
 from uuid import UUID
 
+from pydantic import ConfigDict, Field
+from app.models.enums import ExperienceLevel
 from pydantic import Field, ConfigDict
 
 from app.schemas.common import BaseSchema, TimestampSchema
@@ -95,3 +97,76 @@ class ProposalResponse(TimestampSchema):
 class ProposalListResponse(BaseSchema):
     items: list[ProposalResponse]
     total: int
+
+# ---------------------------------------------------------
+# Proposal Generation Data Schemas
+# ---------------------------------------------------------
+
+class SkillProposalData(BaseSchema):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    category: str | None = None
+    description: str | None = None
+
+
+class JobProposalData(BaseSchema):
+    model_config = ConfigDict(from_attributes=True)
+
+    title: str
+    description: str
+
+    budget_min: float | None = None
+    budget_max: float | None = None
+
+    hourly_rate_min: float | None = None
+    hourly_rate_max: float | None = None
+
+    experience_level: ExperienceLevel | None = None
+    project_duration: str | None = None
+    category: str | None = None
+    upwork_job_url: str | None = None
+
+
+class ProfileProposalData(BaseSchema):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    title: str
+    overview: str
+
+    profile_url: str | None = None
+    hourly_rate: float | None = None
+    experience_level: ExperienceLevel | None = None
+    category: str | None = None
+
+    specialized_profile: bool = False
+    location: str | None = None
+    availability_status: str | None = None
+
+    job_success_score: float | None = None
+    total_earnings: float | None = None
+    total_jobs: int = 0
+    total_hours: float | None = None
+
+    currency: str = "USD"
+    additional_information: dict | None = None
+
+    skills: list[SkillProposalData] = Field(default_factory=list)
+
+
+class ProjectProposalData(BaseSchema):
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+    )
+
+    title: str
+    role: str
+
+    description: str = Field(
+        validation_alias="project_description"
+    )
+
+    live_url: str | None = None
+    skills: list[SkillProposalData] = Field(default_factory=list)

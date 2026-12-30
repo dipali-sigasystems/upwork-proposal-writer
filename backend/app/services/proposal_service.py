@@ -1,5 +1,6 @@
 
 import asyncio
+import logging
 import math
 from uuid import UUID
 from typing import Any
@@ -8,18 +9,33 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+# Models
 from app.models.job import Job
 from app.models.profile import Profile
 from app.models.project import Project
 from app.models.proposal import Proposal
 from app.models.enums import ProposalTone
 
+# Schemas
+from app.schemas.proposal import (
+    JobProposalData,
+    ProfileProposalData,
+    ProjectProposalData,
+)
+
+# Repository
 from app.repositories.proposal_repository import ProposalRepository
 
+# Services
+from app.services.matching_service import (
+    MatchingService,
+    MatchingError,
+)
 from app.services.embedding_service import calculate_cosine_similarity
 from app.services.evaluation.requirements import extract_tech_skills
 from app.services.llm_client import chat_complete
 
+# Proposal generation
 from app.services.proposal_generation.generator import generate_proposal
 from app.services.proposal_generation.prompts import (
     build_proposal_improvement_prompt,
@@ -30,10 +46,14 @@ from app.services.proposal_generation.quality_evaluator import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 class ProposalService:
     """Handles proposal CRUD, generation, and improvement."""
 
     MAX_PROJECTS = 3
+    PROFILE_MATCH_LIMIT = 10
 
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -44,91 +64,67 @@ class ProposalService:
     # -----------------------------------------------------
 
     @staticmethod
-    def _profile_to_dict(profile: Profile) -> dict[str, Any]:
-        return {
-            "name": profile.name,
-            "title": profile.title,
-            "overview": profile.overview,
-            "hourly_rate": profile.hourly_rate,
-            "experience_level": profile.experience_level,
-            "category": profile.category,
-            "location": profile.location,
-            "availability_status": profile.availability_status,
-            "job_success_score": profile.job_success_score,
-            "total_earnings": profile.total_earnings,
-            "total_jobs": profile.total_jobs,
-            "total_hours": profile.total_hours,
-            "currency": profile.currency,
-            "additional_information": profile.additional_information,
-            "skills": [
-                {
-                    "name": skill.name,
-                    "category": skill.category,
-                    "description": skill.description,
-                }
-                for skill in profile.skills
-            ],
-        }
+    def _prepare_proposal_data(
+        job: Job,
+        profile: Profile,
+        selected_projects: list[Project],
+    ) -> tuple[dict, dict, list[dict]]:
 
-    @staticmethod
-    def _project_to_dict(project: Project) -> dict[str, Any]:
-        return {
-            "title": project.title,
-            "role": project.role,
-            "description": project.project_description,
-            "live_url": project.live_url,
-            "skills": [
-                {
-                    "name": skill.name,
-                    "category": skill.category,
-                }
-                for skill in project.skills
-            ],
-        }
+        job_data = JobProposalData.model_validate(
+            job
+        ).model_dump(mode="json")
 
-    @staticmethod
-    def _job_to_dict(job: Job) -> dict[str, Any]:
-        return {
-            "title": job.title,
-            "description": job.description,
-            "budget_min": job.budget_min,
-            "budget_max": job.budget_max,
-            "hourly_rate_min": job.hourly_rate_min,
-            "hourly_rate_max": job.hourly_rate_max,
-            "experience_level": job.experience_level,
-            "project_duration": job.project_duration,
-            "category": job.category,
-        }
+        profile_data = ProfileProposalData.model_validate(
+            profile
+        ).model_dump(mode="json")
+
+        projects_data = [
+            ProjectProposalData.model_validate(
+                project
+            ).model_dump(mode="json")
+            for project in selected_projects
+        ]
+
+        return job_data, profile_data, projects_data
 
     # -----------------------------------------------------
-    # PROJECT MATCHING AND SELECTION
+    # PROJECT MATCHING
     # -----------------------------------------------------
 
     @staticmethod
-    def _select_top_projects(
+    def _rank_top_projects(
         job: Job,
         projects: list[Project],
         top_k: int = 3,
-    ) -> list[Project]:
+    ) -> list[tuple[Project, float]]:
 
         if not projects:
             return []
 
         if job.embedding is None:
             raise ValueError(
-                "Job embedding not found. Generate the job embedding first."
+                "Job embedding not found. "
+                "Generate the job embedding first."
             )
 
         required_skills = {
             str(skill).strip().lower()
-            for skill in extract_tech_skills(job.description or "")
+            for skill in extract_tech_skills(
+                job.description or ""
+            )
             if str(skill).strip()
         }
 
         ranked_projects = []
 
         for project in projects:
+
+            # Skip projects without embeddings
             if project.embedding is None:
+                logger.warning(
+                    "Skipping project %s because embedding is missing.",
+                    project.id,
+                )
                 continue
 
             semantic_similarity = calculate_cosine_similarity(
@@ -152,6 +148,7 @@ class ProposalService:
             )
 
             if required_skills:
+
                 skill_score = (
                     len(matched_skills) / len(required_skills)
                 )
@@ -160,24 +157,45 @@ class ProposalService:
                     semantic_similarity * 0.60
                     + skill_score * 0.40
                 )
+
             else:
                 final_score = semantic_similarity
 
-            final_score = round(final_score * 100, 2)
+            final_score = round(
+                final_score * 100,
+                2,
+            )
 
             if not math.isfinite(final_score):
                 continue
 
-            ranked_projects.append((project, final_score))
+            ranked_projects.append(
+                (project, final_score)
+            )
 
         ranked_projects.sort(
             key=lambda item: item[1],
             reverse=True,
         )
 
+        return ranked_projects[:top_k]
+
+    @staticmethod
+    def _select_top_projects(
+        job: Job,
+        projects: list[Project],
+        top_k: int = 3,
+    ) -> list[Project]:
+
+        ranked_projects = ProposalService._rank_top_projects(
+            job=job,
+            projects=projects,
+            top_k=top_k,
+        )
+
         return [
             project
-            for project, score in ranked_projects[:top_k]
+            for project, score in ranked_projects
         ]
 
     # -----------------------------------------------------
@@ -187,14 +205,16 @@ class ProposalService:
     async def generate_and_save_proposal(
         self,
         job_id: UUID,
-        profile_id: UUID,
         tone: ProposalTone = ProposalTone.PROFESSIONAL,
         evaluation_data: dict | None = None,
         additional_instructions: str | None = None,
-    ) -> Proposal:
+    ) -> dict[str, Any]:
 
+        # 1. Get job
         job_result = await self.db.execute(
-            select(Job).where(Job.id == job_id)
+            select(Job).where(
+                Job.id == job_id
+            )
         )
 
         job = job_result.scalar_one_or_none()
@@ -202,83 +222,205 @@ class ProposalService:
         if not job:
             raise ValueError("Job not found.")
 
+        # 2. Match job against active profiles
+        matching_service = MatchingService(self.db)
+
+        try:
+            profile_matches = await matching_service.match_profiles(
+                job_id=job_id,
+                top_k=self.PROFILE_MATCH_LIMIT,
+            )
+
+        except MatchingError as exc:
+            raise ValueError(str(exc)) from exc
+
+        if not profile_matches:
+            raise ValueError(
+                "No suitable active freelancer profile found."
+            )
+
+        # 3. Select highest-scoring profile
+        best_match = profile_matches[0]
+        best_profile_id = best_match["profile_id"]
+
+        logger.info(
+            "Selected best profile: %s with score: %s",
+            best_profile_id,
+            best_match["score"],
+        )
+
+        # 4. Fetch best profile with projects and skills
         profile_result = await self.db.execute(
             select(Profile)
             .options(
                 selectinload(Profile.skills),
-                selectinload(Profile.projects).selectinload(
-                    Project.skills
-                ),
+                selectinload(
+                    Profile.projects
+                ).selectinload(Project.skills),
             )
-            .where(Profile.id == profile_id)
+            .where(
+                Profile.id == best_profile_id,
+                Profile.is_active.is_(True),
+            )
         )
 
         profile = profile_result.scalar_one_or_none()
 
         if not profile:
-            raise ValueError("Freelancer profile not found.")
+            raise ValueError(
+                "Selected freelancer profile not found."
+            )
 
-        if not profile.is_active:
-            raise ValueError("Freelancer profile is inactive.")
+        # 5. Debug and check selected profile projects
+        profile_projects = list(profile.projects)
 
-        job_data = self._job_to_dict(job)
-        profile_data = self._profile_to_dict(profile)
+        logger.info(
+            "Selected profile %s has %s associated projects.",
+            profile.id,
+            len(profile_projects),
+        )
 
-        selected_projects = self._select_top_projects(
+        for project in profile_projects:
+            logger.info(
+                "Project ID: %s | Name: %s | Embedding exists: %s",
+                project.id,
+                project.name,
+                project.embedding is not None,
+            )
+
+        # 6. Rank projects belonging ONLY to selected profile
+        ranked_projects = self._rank_top_projects(
             job=job,
-            projects=list(profile.projects),
+            projects=profile_projects,
             top_k=self.MAX_PROJECTS,
         )
 
-        projects_data = [
-            self._project_to_dict(project)
-            for project in selected_projects
+        selected_projects = [
+            project
+            for project, score in ranked_projects
         ]
 
+        logger.info(
+            "Selected %s matching projects for profile %s.",
+            len(selected_projects),
+            profile.id,
+        )
+
+        # 7. Prepare proposal data
+        job_data, profile_data, projects_data = (
+            self._prepare_proposal_data(
+                job,
+                profile,
+                selected_projects,
+            )
+        )
+
+        # 8. Convert tone to string
+        tone_value = (
+            tone.value
+            if isinstance(tone, ProposalTone)
+            else str(tone)
+        )
+
+        # 9. Generate proposal using Gemini
         result = await generate_proposal(
             job_data=job_data,
             profile_data=profile_data,
             projects_data=projects_data,
             evaluation_data=evaluation_data,
-            tone=tone.value,
+            tone=tone_value,
             additional_instructions=additional_instructions,
         )
 
-        if not result.get("content"):
+        if not result or not result.get("content"):
             raise ValueError(
-                result.get("error") or "Proposal generation failed."
+                result.get("error", "Proposal generation failed.")
+                if result
+                else "Proposal generation failed."
             )
 
+        # 10. Calculate next proposal version
         version_result = await self.db.execute(
-            select(func.max(Proposal.version)).where(
+            select(
+                func.max(Proposal.version)
+            ).where(
                 Proposal.job_id == job_id
             )
         )
 
-        latest_version = version_result.scalar_one_or_none() or 0
+        current_version = (
+            version_result.scalar_one_or_none() or 0
+        )
 
+        # 11. Prepare proposal data
         proposal_data = {
             "job_id": job_id,
-            "profile_id": profile_id,
-            "version": latest_version + 1,
+            "profile_id": profile.id,
+            "version": current_version + 1,
             "content": result["content"],
             "tone": tone,
-            "ai_model": result.get("model_used"),
-            "prompt_version": "v1",
-            "quality_score": result.get("quality_score"),
+            "ai_model": result.get(
+                "model_used",
+                "gemini-2.5-flash",
+            ),
+            "prompt_version": result.get(
+                "prompt_version",
+                "v1",
+            ),
+            "quality_score": result.get(
+                "quality_score"
+            ),
             "generation_parameters": {
-                "attempts": result.get("attempts"),
-                "is_acceptable": result.get("is_acceptable"),
+                "attempts": result.get(
+                    "attempts",
+                    1,
+                ),
+                "is_acceptable": result.get(
+                    "is_acceptable",
+                    False,
+                ),
                 "quality_evaluation": result.get(
                     "quality_evaluation"
                 ),
-                "selected_project_count": len(selected_projects),
+                "selected_project_count": len(
+                    selected_projects
+                ),
+                "selected_profile_match_score": best_match[
+                    "score"
+                ],
                 "error": result.get("error"),
             },
             "projects": selected_projects,
         }
 
-        return await self.repository.create(proposal_data)
+        # 12. Save proposal
+        saved_proposal = await self.repository.create(
+            proposal_data
+        )
+
+        # 13. Return proposal and matching information
+        return {
+            "proposal": saved_proposal,
+
+            "profile_matching": {
+                "top_match_profile": best_match,
+                "all_matched_profiles": profile_matches,
+            },
+
+            "project_matching": {
+                "top_match_projects": [
+                    {
+                        "project_id": project.id,
+                        "project_name": project.name,
+                        "match_score": score,
+                    }
+                    for project, score in ranked_projects
+                ],
+                "selected_project_count": len(
+                    selected_projects
+                ),
+            },
+        }
 
     # -----------------------------------------------------
     # IMPROVE EXISTING PROPOSAL
@@ -288,6 +430,7 @@ class ProposalService:
         self,
         proposal_id: UUID,
     ) -> Proposal:
+
         """
         Improve an existing proposal using its quality feedback.
 
@@ -295,46 +438,64 @@ class ProposalService:
         The improved proposal is saved as a new version.
         """
 
-        # 1. Fetch the original proposal.
-        original = await self.repository.get_by_id(proposal_id)
+        # 1. Fetch original proposal
+        original = await self.repository.get_by_id(
+            proposal_id
+        )
 
         if not original:
             raise ValueError("Proposal not found.")
 
-        # 2. Fetch the associated job.
+        # 2. Fetch associated job
         job_result = await self.db.execute(
-            select(Job).where(Job.id == original.job_id)
+            select(Job).where(
+                Job.id == original.job_id
+            )
         )
 
         job = job_result.scalar_one_or_none()
 
         if not job:
-            raise ValueError("Associated job not found.")
+            raise ValueError(
+                "Associated job not found."
+            )
 
-        # 3. Fetch the freelancer profile.
+        # 3. Fetch associated freelancer profile
         profile_result = await self.db.execute(
             select(Profile)
-            .options(selectinload(Profile.skills))
-            .where(Profile.id == original.profile_id)
+            .options(
+                selectinload(Profile.skills)
+            )
+            .where(
+                Profile.id == original.profile_id
+            )
         )
 
         profile = profile_result.scalar_one_or_none()
 
         if not profile:
-            raise ValueError("Associated freelancer profile not found.")
+            raise ValueError(
+                "Associated freelancer profile not found."
+            )
 
-        # 4. Fetch the original proposal's selected projects.
+        # 4. Fetch original proposal projects
         original_project_ids = [
-            project.id for project in (original.projects or [])
+            project.id
+            for project in (original.projects or [])
         ]
 
         selected_projects = []
 
         if original_project_ids:
+
             projects_result = await self.db.execute(
                 select(Project)
-                .where(Project.id.in_(original_project_ids))
-                .options(selectinload(Project.skills))
+                .where(
+                    Project.id.in_(original_project_ids)
+                )
+                .options(
+                    selectinload(Project.skills)
+                )
             )
 
             project_map = {
@@ -342,23 +503,22 @@ class ProposalService:
                 for project in projects_result.scalars().all()
             }
 
-            # Preserve the original project order.
             selected_projects = [
                 project_map[project_id]
                 for project_id in original_project_ids
                 if project_id in project_map
             ]
 
-        # 5. Prepare information for Gemini.
-        job_data = self._job_to_dict(job)
-        profile_data = self._profile_to_dict(profile)
+        # 5. Prepare data using Pydantic
+        job_data, profile_data, projects_data = (
+            self._prepare_proposal_data(
+                job,
+                profile,
+                selected_projects,
+            )
+        )
 
-        projects_data = [
-            self._project_to_dict(project)
-            for project in selected_projects
-        ]
-
-        # 6. Retrieve the original quality evaluation.
+        # 6. Retrieve original quality evaluation
         generation_parameters = (
             original.generation_parameters or {}
         )
@@ -367,17 +527,18 @@ class ProposalService:
             "quality_evaluation"
         )
 
-        # If evaluation feedback was not saved, evaluate
-        # the original proposal before improving it.
         if not evaluation_data:
-            evaluation_data, _, evaluation_error = (
-                await asyncio.to_thread(
-                    evaluate_proposal,
-                    proposal=original.content,
-                    job_data=job_data,
-                    profile_data=profile_data,
-                    projects_data=projects_data,
-                )
+
+            (
+                evaluation_data,
+                _,
+                evaluation_error,
+            ) = await asyncio.to_thread(
+                evaluate_proposal,
+                proposal=original.content,
+                job_data=job_data,
+                profile_data=profile_data,
+                projects_data=projects_data,
             )
 
             if evaluation_error or not evaluation_data:
@@ -386,7 +547,7 @@ class ProposalService:
                     or "Could not evaluate the original proposal."
                 )
 
-        # 7. Build the improvement prompt.
+        # 7. Build improvement prompt
         tone = (
             original.tone.value
             if hasattr(original.tone, "value")
@@ -402,7 +563,7 @@ class ProposalService:
             tone=tone,
         )
 
-        # 8. Generate improved proposal using Gemini.
+        # 8. Generate improved proposal using Gemini
         content, model_used, error = await asyncio.to_thread(
             chat_complete,
             messages,
@@ -417,15 +578,17 @@ class ProposalService:
 
         content = content.strip()
 
-        # 9. Evaluate the improved proposal.
-        new_evaluation, evaluation_model, evaluation_error = (
-            await asyncio.to_thread(
-                evaluate_proposal,
-                proposal=content,
-                job_data=job_data,
-                profile_data=profile_data,
-                projects_data=projects_data,
-            )
+        # 9. Evaluate improved proposal
+        (
+            new_evaluation,
+            evaluation_model,
+            evaluation_error,
+        ) = await asyncio.to_thread(
+            evaluate_proposal,
+            proposal=content,
+            job_data=job_data,
+            profile_data=profile_data,
+            projects_data=projects_data,
         )
 
         if evaluation_error or not new_evaluation:
@@ -438,16 +601,20 @@ class ProposalService:
             new_evaluation["quality_score"]
         )
 
-        # 10. Calculate the next version.
+        # 10. Calculate next version
         version_result = await self.db.execute(
-            select(func.max(Proposal.version)).where(
+            select(
+                func.max(Proposal.version)
+            ).where(
                 Proposal.job_id == original.job_id
             )
         )
 
-        latest_version = version_result.scalar_one_or_none() or 0
+        latest_version = (
+            version_result.scalar_one_or_none() or 0
+        )
 
-        # 11. Save the improved proposal as a new version.
+        # 11. Prepare improved proposal data
         improved_data = {
             "job_id": original.job_id,
             "profile_id": original.profile_id,
@@ -459,29 +626,45 @@ class ProposalService:
             "quality_score": quality_score,
             "generation_parameters": {
                 "attempts": 1,
-                "is_acceptable": quality_score >= QUALITY_THRESHOLD,
+                "is_acceptable": (
+                    quality_score >= QUALITY_THRESHOLD
+                ),
                 "quality_evaluation": new_evaluation,
-                "selected_project_count": len(selected_projects),
-                "improved_from_proposal_id": str(original.id),
-                "previous_quality_score": original.quality_score,
+                "selected_project_count": len(
+                    selected_projects
+                ),
+                "improved_from_proposal_id": str(
+                    original.id
+                ),
+                "previous_quality_score": (
+                    original.quality_score
+                ),
             },
             "projects": selected_projects,
         }
 
-        return await self.repository.create(improved_data)
+        # 12. Save as a new proposal version
+        return await self.repository.create(
+            improved_data
+        )
 
     # -----------------------------------------------------
     # EXISTING CRUD OPERATIONS
     # -----------------------------------------------------
 
-    async def create_proposal(self, data: dict) -> Proposal:
+    async def create_proposal(
+        self,
+        data: dict,
+    ) -> Proposal:
         return await self.repository.create(data)
 
     async def get_proposal_by_id(
         self,
         proposal_id: UUID,
     ) -> Proposal | None:
-        return await self.repository.get_by_id(proposal_id)
+        return await self.repository.get_by_id(
+            proposal_id
+        )
 
     async def get_proposals_by_job(
         self,
@@ -500,7 +683,10 @@ class ProposalService:
         proposal: Proposal,
         data: dict,
     ) -> Proposal:
-        return await self.repository.update(proposal, data)
+        return await self.repository.update(
+            proposal,
+            data,
+        )
 
     async def delete_proposal(
         self,
