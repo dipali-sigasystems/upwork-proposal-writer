@@ -28,7 +28,11 @@ if TYPE_CHECKING:
 
 
 class MatchResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Stores profile and portfolio project matching results."""
+    """
+    Stores matching results for:
+    1. Job Description -> Freelancer Profiles
+    2. Job Description -> All Projects
+    """
 
     __tablename__ = "match_results"
 
@@ -79,7 +83,7 @@ class MatchResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
 
-    # Project ID for project-level matching
+    # Project ID for global project-level matching
     project_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("projects.id", ondelete="CASCADE"),
@@ -146,3 +150,83 @@ class MatchResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     profile: Mapped["Profile | None"] = relationship()
 
     project: Mapped["Project | None"] = relationship()
+
+    # Child project matches belonging to this profile match
+    profile_project_matches: Mapped[list["ProfileProjectMatch"]] = relationship(
+        back_populates="profile_match",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class ProfileProjectMatch(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """
+    Stores project matching results under a matched freelancer profile.
+
+    Each record belongs to one profile-level MatchResult and references
+    an existing project in the projects table.
+    """
+
+    __tablename__ = "profile_project_matches"
+
+    # Parent profile matching result
+    profile_match_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("match_results.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    # Existing project associated with the profile
+    project_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    # Project matching score
+    score: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+    )
+
+    # Project rank within the matched profile
+    rank: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    # Detailed matching score information
+    score_breakdown: Mapped[dict] = mapped_column(
+        JSONB,
+        default=dict,
+        nullable=False,
+    )
+
+    # Explanation of the project match
+    explanation: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    # Requirements satisfied by the project
+    matched_requirements: Mapped[list[str]] = mapped_column(
+        JSONB,
+        default=list,
+        nullable=False,
+    )
+
+    # Requirements not satisfied by the project
+    missing_requirements: Mapped[list[str]] = mapped_column(
+        JSONB,
+        default=list,
+        nullable=False,
+    )
+
+    # Relationships
+    profile_match: Mapped["MatchResult"] = relationship(
+        back_populates="profile_project_matches",
+    )
+
+    project: Mapped["Project"] = relationship()

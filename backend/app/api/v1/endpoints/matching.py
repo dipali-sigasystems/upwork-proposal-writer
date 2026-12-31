@@ -1,20 +1,36 @@
+
 from uuid import UUID
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+
 from app.schemas.matching import (
     MatchingCreate,
     MatchingUpdate,
     MatchingResponse,
     MatchingListResponse,
 )
-from app.services.matching_service import MatchingService
+
+from app.services.matching_service import (
+    MatchingService,
+    MatchingError,
+)
 
 
-router = APIRouter(prefix="/matches", tags=["Matching"])
+logger = logging.getLogger(__name__)
 
+router = APIRouter(
+    prefix="/matches",
+    tags=["Matching"],
+)
+
+
+# --------------------------------------------------
+# CREATE MATCH
+# --------------------------------------------------
 
 @router.post(
     "/",
@@ -27,17 +43,38 @@ async def create_match(
 ):
     service = MatchingService(db)
 
-    match_data = payload.model_dump(mode="json", exclude_unset=True)
+    try:
+        match_data = payload.model_dump(
+            mode="json",
+            exclude_unset=True,
+        )
 
-    match = await service.create_match(match_data)
+        match = await service.create_match(match_data)
 
-    await db.commit()
-    await db.refresh(match)
+        await db.commit()
 
-    return match
+        match = await service.get_match_by_id(match.id)
+
+        return match
+
+    except Exception:
+        await db.rollback()
+        logger.exception("Failed to create match")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create matching result.",
+        )
 
 
-@router.get("/", response_model=MatchingListResponse)
+# --------------------------------------------------
+# GET MATCHES BY JOB
+# --------------------------------------------------
+
+@router.get(
+    "/",
+    response_model=MatchingListResponse,
+)
 async def get_matches_by_job(
     job_id: UUID,
     skip: int = Query(0, ge=0),
@@ -58,7 +95,69 @@ async def get_matches_by_job(
     }
 
 
-@router.get("/{match_id}", response_model=MatchingResponse)
+# --------------------------------------------------
+# RUN JOB PROFILE MATCHING
+# --------------------------------------------------
+
+@router.post(
+    "/jobs/{job_id}/run",
+    status_code=status.HTTP_200_OK,
+)
+async def run_job_matching(
+    job_id: UUID,
+    top_k: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+):
+    service = MatchingService(db)
+
+    try:
+        result = await service.match_job(
+            job_id=job_id,
+            profile_top_k=top_k,
+        )
+
+        await db.commit()
+
+        return result
+
+    except MatchingError as exc:
+        await db.rollback()
+
+        message = str(exc)
+
+        status_code = (
+            status.HTTP_404_NOT_FOUND
+            if message == "Job not found"
+            else status.HTTP_400_BAD_REQUEST
+        )
+
+        raise HTTPException(
+            status_code=status_code,
+            detail=message,
+        )
+
+    except Exception:
+        await db.rollback()
+
+        logger.exception(
+            "Failed to run profile matching for job %s",
+            job_id,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Job profile matching failed.",
+        )
+
+
+# --------------------------------------------------
+# GET MATCH BY ID
+# --------------------------------------------------
+
+@router.get(
+    "/{match_id}",
+    response_model=MatchingResponse,
+)
 async def get_match_by_id(
     match_id: UUID,
     db: AsyncSession = Depends(get_db),
@@ -76,7 +175,14 @@ async def get_match_by_id(
     return match
 
 
-@router.patch("/{match_id}", response_model=MatchingResponse)
+# --------------------------------------------------
+# UPDATE MATCH
+# --------------------------------------------------
+
+@router.patch(
+    "/{match_id}",
+    response_model=MatchingResponse,
+)
 async def update_match(
     match_id: UUID,
     payload: MatchingUpdate,
@@ -92,18 +198,40 @@ async def update_match(
             detail="Matching result not found",
         )
 
-    update_data = payload.model_dump(
-        mode="json",
-        exclude_unset=True,
-    )
+    try:
+        update_data = payload.model_dump(
+            mode="json",
+            exclude_unset=True,
+        )
 
-    match = await service.update_match(match, update_data)
+        match = await service.update_match(
+            match,
+            update_data,
+        )
 
-    await db.commit()
-    await db.refresh(match)
+        await db.commit()
 
-    return match
+        match = await service.get_match_by_id(match_id)
 
+        return match
+
+    except Exception:
+        await db.rollback()
+
+        logger.exception(
+            "Failed to update match %s",
+            match_id,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update matching result.",
+        )
+
+
+# --------------------------------------------------
+# DELETE MATCH
+# --------------------------------------------------
 
 @router.delete(
     "/{match_id}",
@@ -123,8 +251,22 @@ async def delete_match(
             detail="Matching result not found",
         )
 
-    await service.delete_match(match)
+    try:
+        await service.delete_match(match)
 
-    await db.commit()
+        await db.commit()
 
-    return None
+        return None
+
+    except Exception:
+        await db.rollback()
+
+        logger.exception(
+            "Failed to delete match %s",
+            match_id,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete matching result.",
+        )

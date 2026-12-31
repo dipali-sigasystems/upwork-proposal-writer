@@ -25,7 +25,7 @@ async def run_job_matching(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Generate profile and project matches for a job.
+    Generate profile matches with each profile's portfolio evaluation.
     """
 
     service = MatchingService(db)
@@ -33,7 +33,7 @@ async def run_job_matching(
     try:
         result = await service.match_job(
             job_id=job_id,
-            top_k=top_k,
+            profile_top_k=top_k,
         )
 
         await db.commit()
