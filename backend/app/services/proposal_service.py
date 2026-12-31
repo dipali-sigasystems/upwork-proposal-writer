@@ -28,8 +28,8 @@ from app.repositories.proposal_repository import ProposalRepository
 
 # Services
 from app.services.matching_service import (
-    MatchingService,
     MatchingError,
+    MatchingService
 )
 from app.services.embedding_service import calculate_cosine_similarity
 from app.services.evaluation.requirements import extract_tech_skills

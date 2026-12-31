@@ -40,10 +40,10 @@ async def main():
         # Initialize matching service
         service = MatchingService(db)
 
-        # Generate profile and project matches
+        # Generate profile matches, including portfolio evaluation.
         matches = await service.match_job(
             job_id=job.id,
-            top_k=10,
+            profile_top_k=10,
         )
 
         await db.commit()
@@ -57,27 +57,7 @@ async def main():
                 f"Score: {item['score']}"
             )
 
-        print("\n========== PROJECT MATCHES ==========")
-
-        for item in matches["project_matches"]:
-            print(
-                f"Rank: {item['rank']} | "
-                f"Project ID: {item['project_id']} | "
-                f"Score: {item['score']}"
-            )
-
-        print("\n========== SUMMARY ==========")
-
-        print(
-            "Total profile matches:",
-            matches["total_profile_matches"],
-        )
-
-        print(
-            "Total project matches:",
-            matches["total_project_matches"],
-        )
-
+        print("\nTotal profile matches:", matches["total_profiles"])
         print("\nMatching completed successfully!")
 
 

@@ -1,39 +1,41 @@
 
 from uuid import UUID
 from typing import Any
+import logging
 import math
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.db.session import AsyncSession
 from app.models.job import Job
 from app.models.profile import Profile
 from app.models.project import Project
+from app.models.matching import MatchResult
+from app.models.enums import MatchType
+
 from app.repositories.matching_repository import MatchingRepository
 
 from app.services.embedding_service import calculate_cosine_similarity
 from app.services.evaluation import evaluate_freelancer
-from app.services.evaluation.requirements import extract_tech_skills
+from app.services.evaluation import extract_tech_skills
+
+
+logger = logging.getLogger(__name__)
 
 
 class MatchingError(Exception):
-    """Raised when matching fails."""
+    """Raised when job matching cannot be completed."""
 
 
 def _make_json_safe(value: Any) -> Any:
-    """Convert evaluation results into JSON-compatible values."""
-
-    if value is None or isinstance(value, (str, bool, int)):
-        return value
+    """Convert values into JSON-compatible data."""
 
     if isinstance(value, UUID):
         return str(value)
 
     if isinstance(value, float):
         return value if math.isfinite(value) else None
-
-    if hasattr(value, "item"):
-        return _make_json_safe(value.item())
 
     if isinstance(value, dict):
         return {
@@ -42,352 +44,414 @@ def _make_json_safe(value: Any) -> Any:
         }
 
     if isinstance(value, (list, tuple, set)):
-        return [_make_json_safe(item) for item in value]
+        return [
+            _make_json_safe(item)
+            for item in value
+        ]
+
+    if hasattr(value, "item"):
+        return _make_json_safe(value.item())
 
     if hasattr(value, "value"):
         return _make_json_safe(value.value)
 
-    return str(value)
+    return value
 
 
 class MatchingService:
-    """Semantic matching followed by detailed freelancer evaluation."""
 
-    def __init__(self, db):
+    def __init__(self, db: AsyncSession):
         self.db = db
         self.repository = MatchingRepository(db)
 
+    # --------------------------------------------------
+    # GET JOB
+    # --------------------------------------------------
+
     async def _get_job(self, job_id: UUID) -> Job:
+
         result = await self.db.execute(
             select(Job).where(Job.id == job_id)
         )
 
         job = result.scalar_one_or_none()
 
-        if job is None:
-            raise MatchingError(f"Job {job_id} not found.")
-
-        if job.embedding is None:
-            raise MatchingError(
-                "Job embedding not found. Generate it first."
-            )
+        if not job:
+            raise MatchingError("Job not found")
 
         return job
+
+    # --------------------------------------------------
+    # MATCH JOB WITH FREELANCER PROFILES
+    # --------------------------------------------------
 
     async def match_profiles(
         self,
         job_id: UUID,
-        top_k: int = 10,
-    ) -> list[dict[str, Any]]:
-
-        if top_k <= 0:
-            raise MatchingError("top_k must be greater than zero.")
+        top_k: int = 20,
+    ) -> list[dict]:
 
         job = await self._get_job(job_id)
 
-        # Step 1: Fetch active profiles with embeddings.
-        result = await self.db.execute(
-            select(Profile).where(
-                Profile.embedding.is_not(None),
-                Profile.is_active.is_(True),
-            )
-        )
-
-        profiles = result.scalars().all()
-
-        # Step 2: Calculate semantic similarity.
-        semantic_matches = []
-
-        for profile in profiles:
-            semantic_score = calculate_cosine_similarity(
-                list(job.embedding),
-                list(profile.embedding),
+        if not job.embedding:
+            raise MatchingError(
+                "Job embedding not found. Generate job embedding first."
             )
 
-            semantic_matches.append({
-                "profile_id": profile.id,
-                "semantic_similarity": max(
-                    0.0,
-                    min(1.0, float(semantic_score)),
-                ),
-            })
-
-        # Step 3: Shortlist profiles by semantic similarity.
-        semantic_matches.sort(
-            key=lambda item: item["semantic_similarity"],
-            reverse=True,
-        )
-
-        shortlisted = semantic_matches[:top_k]
-
-        if not shortlisted:
-            await self.repository.replace_profile_matches(
-                job_id,
-                [],
-            )
-            return []
-
-        shortlisted_ids = [
-            item["profile_id"]
-            for item in shortlisted
-        ]
-
-        # Step 4: Load shortlisted profiles and related data.
         result = await self.db.execute(
             select(Profile)
-            .where(Profile.id.in_(shortlisted_ids))
             .options(
                 selectinload(Profile.skills),
                 selectinload(Profile.projects).selectinload(
                     Project.skills
                 ),
             )
+            .where(Profile.is_active.is_(True))
         )
 
-        loaded_profiles = {
-            profile.id: profile
-            for profile in result.scalars().unique().all()
-        }
+        profiles = list(
+            result.scalars().unique().all()
+        )
 
-        # Step 5: Evaluate shortlisted profiles.
-        matches = []
+        profile_candidates = []
 
-        for semantic_match in shortlisted:
-            profile = loaded_profiles.get(
-                semantic_match["profile_id"]
-            )
+        for profile in profiles:
 
-            if profile is None:
+            if not profile.embedding:
                 continue
 
+            semantic_similarity = calculate_cosine_similarity(
+                job.embedding,
+                profile.embedding,
+            )
+
+            profile_candidates.append({
+                "profile": profile,
+                "semantic_similarity": semantic_similarity,
+            })
+
+        profile_candidates.sort(
+            key=lambda item: item["semantic_similarity"],
+            reverse=True,
+        )
+
+        profile_candidates = profile_candidates[:top_k]
+
+        profile_matches = []
+
+        for candidate in profile_candidates:
+
+            profile = candidate["profile"]
+
+            semantic_similarity = candidate[
+                "semantic_similarity"
+            ]
+
             evaluation = evaluate_freelancer(
-                profile=profile,
                 job=job,
+                profile=profile,
                 projects=list(profile.projects),
             )
 
             suitability_score = evaluation.get(
-                "suitability_score"
+                "suitability_score",
+                0,
             )
 
-            if suitability_score is None:
-                raise MatchingError(
-                    f"Evaluation failed for profile {profile.id}."
-                )
+            final_score = (
+                semantic_similarity * 0.60
+                + (suitability_score / 100) * 0.40
+            ) * 100
 
-            suitability_score = float(suitability_score)
-
-            if not math.isfinite(suitability_score):
-                raise MatchingError(
-                    f"Invalid suitability score for profile {profile.id}."
-                )
-
-            semantic_score = semantic_match[
-                "semantic_similarity"
-            ]
-
-            matched_requirements = evaluation.get(
-                "matched_requirements", []
-            )
-
-            missing_requirements = evaluation.get(
-                "unmatched_requirements", []
-            )
-
-            safe_evaluation = _make_json_safe(evaluation)
-
-            matches.append({
+            profile_matches.append({
                 "profile_id": profile.id,
-                "score": round(suitability_score, 2),
-                "score_breakdown": {
-                    "semantic_similarity": semantic_score,
-                    "suitability_score": round(
-                        suitability_score, 2
-                    ),
-                    "component_scores": safe_evaluation.get(
-                        "component_scores", {}
-                    ),
-                    "recommendation": safe_evaluation.get(
-                        "recommendation", "REVIEW"
-                    ),
-                    "evaluation": safe_evaluation,
-                },
-                "matched_requirements": _make_json_safe(
-                    matched_requirements
-                ),
-                "missing_requirements": _make_json_safe(
-                    missing_requirements
-                ),
-                "explanation": (
-                    f"Semantic similarity: "
-                    f"{semantic_score * 100:.2f}%. "
-                    f"Suitability score: "
-                    f"{suitability_score:.2f}%. "
-                    f"Recommendation: "
-                    f"{evaluation.get('recommendation', 'REVIEW')}."
-                ),
-            })
 
-        # Step 6: Sort by final suitability score.
-        matches.sort(
-            key=lambda item: item["score"],
-            reverse=True,
-        )
+                "score": round(final_score, 2),
 
-        for rank, match in enumerate(matches, start=1):
-            match["rank"] = rank
-
-        # Step 7: Save matching results.
-        await self.repository.replace_profile_matches(
-            job_id,
-            matches,
-        )
-
-        return matches
-
-    async def match_projects(
-        self,
-        job_id: UUID,
-        top_k: int = 10,
-    ) -> list[dict[str, Any]]:
-
-        if top_k <= 0:
-            raise MatchingError("top_k must be greater than zero.")
-
-        job = await self._get_job(job_id)
-
-        # Step 1: Fetch projects with embeddings.
-        result = await self.db.execute(
-            select(Project)
-            .options(selectinload(Project.skills))
-            .where(Project.embedding.is_not(None))
-        )
-
-        projects = result.scalars().unique().all()
-
-        # Step 2: Extract required skills from job description.
-        job_description = getattr(job, "description", "") or ""
-
-        required_skills = {
-            str(skill).strip().lower()
-            for skill in extract_tech_skills(job_description)
-            if str(skill).strip()
-        }
-
-        matches = []
-
-        # Step 3: Calculate project matching scores.
-        for project in projects:
-
-            if project.embedding is None:
-                continue
-
-            semantic_similarity = calculate_cosine_similarity(
-                list(job.embedding),
-                list(project.embedding),
-            )
-
-            semantic_similarity = max(
-                0.0,
-                min(1.0, float(semantic_similarity)),
-            )
-
-            project_skills = {
-                str(skill.name).strip().lower()
-                for skill in (project.skills or [])
-                if getattr(skill, "name", None)
-            }
-
-            matched_skills = sorted(
-                required_skills.intersection(project_skills)
-            )
-
-            missing_skills = sorted(
-                required_skills.difference(project_skills)
-            )
-
-            if required_skills:
-                skill_score = (
-                    len(matched_skills) / len(required_skills)
-                )
-
-                final_score = (
-                    semantic_similarity * 0.60
-                    + skill_score * 0.40
-                )
-            else:
-                skill_score = None
-                final_score = semantic_similarity
-
-            final_score = round(final_score * 100, 2)
-
-            matches.append({
-                "project_id": project.id,
-                "score": final_score,
                 "score_breakdown": {
                     "semantic_similarity": round(
                         semantic_similarity, 4
                     ),
-                    "skill_score": (
-                        round(skill_score * 100, 2)
-                        if skill_score is not None
-                        else None
+
+                    "suitability_score": suitability_score,
+
+                    "component_scores": evaluation.get(
+                        "component_scores", {}
                     ),
-                    "matched_skills": matched_skills,
-                    "missing_skills": missing_skills,
-                    "required_skills": sorted(required_skills),
+
+                    "recommendation": evaluation.get(
+                        "recommendation"
+                    ),
+
+                    "evaluation": _make_json_safe(
+                        evaluation
+                    ),
                 },
-                "matched_requirements": matched_skills,
-                "missing_requirements": missing_skills,
-                "explanation": (
-                    f"Project relevance: {final_score:.2f}%. "
-                    f"Matched {len(matched_skills)} of "
-                    f"{len(required_skills)} required skills."
+
+                "matched_requirements": evaluation.get(
+                    "matched_requirements",
+                    [],
+                ),
+
+                "missing_requirements": evaluation.get(
+                    "missing_requirements",
+                    [],
+                ),
+
+                "explanation": evaluation.get(
+                    "explanation",
+                    "",
                 ),
             })
 
-        # Step 4: Sort and select top projects.
-        matches.sort(
+        profile_matches.sort(
             key=lambda item: item["score"],
             reverse=True,
         )
 
-        matches = matches[:top_k]
+        for rank, item in enumerate(
+            profile_matches,
+            start=1,
+        ):
+            item["rank"] = rank
 
-        for rank, match in enumerate(matches, start=1):
-            match["rank"] = rank
-
-        # Step 5: Save project matching results.
-        await self.repository.replace_project_matches(
-            job_id,
-            matches,
+        await self.repository.replace_profile_matches(
+            job_id=job_id,
+            matches=profile_matches,
         )
 
-        return matches
+        return profile_matches
+
+    # --------------------------------------------------
+    # MATCH JOB WITH ALL PROJECTS (GLOBAL MATCHING)
+    # --------------------------------------------------
+
+    async def match_projects(
+        self,
+        job_id: UUID,
+        top_k: int = 20,
+    ) -> list[dict]:
+
+        job = await self._get_job(job_id)
+
+        if not job.embedding:
+            raise MatchingError(
+                "Job embedding not found. Generate job embedding first."
+            )
+
+        result = await self.db.execute(
+            select(Project)
+            .options(
+                selectinload(Project.skills)
+            )
+            .where(Project.embedding.is_not(None))
+        )
+
+        projects = list(
+            result.scalars().unique().all()
+        )
+
+        job_skills = set(
+            extract_tech_skills(
+                f"{job.title} {job.description}"
+            )
+        )
+
+        project_matches = []
+
+        for project in projects:
+
+            if not project.embedding:
+                continue
+
+            semantic_similarity = calculate_cosine_similarity(
+                job.embedding,
+                project.embedding,
+            )
+
+            project_skills = {
+                skill.name.lower()
+                for skill in project.skills
+            }
+
+            matched_skills = job_skills.intersection(
+                project_skills
+            )
+
+            missing_skills = job_skills.difference(
+                project_skills
+            )
+
+            skill_score = (
+                len(matched_skills) / len(job_skills)
+                if job_skills
+                else 0
+            )
+
+            final_score = (
+                semantic_similarity * 0.60
+                + skill_score * 0.40
+            ) * 100
+
+            project_matches.append({
+                "project_id": project.id,
+
+                "score": round(final_score, 2),
+
+                "score_breakdown": {
+                    "semantic_similarity": round(
+                        semantic_similarity, 4
+                    ),
+                    "skill_score": round(
+                        skill_score, 4
+                    ),
+                },
+
+                "matched_requirements": list(
+                    matched_skills
+                ),
+
+                "missing_requirements": list(
+                    missing_skills
+                ),
+
+                "explanation": (
+                    "Project matched based on semantic similarity "
+                    "and technical skills."
+                ),
+            })
+
+        project_matches.sort(
+            key=lambda item: item["score"],
+            reverse=True,
+        )
+
+        project_matches = project_matches[:top_k]
+
+        for rank, item in enumerate(
+            project_matches,
+            start=1,
+        ):
+            item["rank"] = rank
+
+        await self.repository.replace_project_matches(
+            job_id=job_id,
+            matches=project_matches,
+        )
+
+        return project_matches
+
+    # --------------------------------------------------
+    # GET PROFILE MATCHES BY JOB
+    # --------------------------------------------------
+
+    async def get_matches_by_job(
+        self,
+        job_id: UUID,
+        skip: int = 0,
+        limit: int = 20,
+    ):
+
+        matches = await self.repository.get_job_matches(
+            job_id=job_id,
+            match_type=MatchType.PROFILE,
+        )
+
+        total = len(matches)
+
+        return (
+            matches[skip:skip + limit],
+            total,
+        )
+
+    # --------------------------------------------------
+    # GET MATCH BY ID
+    # --------------------------------------------------
+
+    async def get_match_by_id(
+    self,
+    match_id: UUID,
+) -> MatchResult | None:
+        result = await self.db.execute(
+        select(MatchResult)
+        .options(
+            selectinload(
+                MatchResult.profile_project_matches
+            )
+        )
+        .where(MatchResult.id == match_id)
+    )
+        return result.scalar_one_or_none()
+
+    # --------------------------------------------------
+    # CREATE MATCH
+    # --------------------------------------------------
+
+    async def create_match(
+        self,
+        match_data: dict,
+    ) -> MatchResult:
+
+        match = MatchResult(**match_data)
+
+        self.db.add(match)
+
+        await self.db.flush()
+        await self.db.refresh(match)
+
+        return match
+
+    # --------------------------------------------------
+    # UPDATE MATCH
+    # --------------------------------------------------
+
+    async def update_match(
+        self,
+        match: MatchResult,
+        update_data: dict,
+    ) -> MatchResult:
+
+        for key, value in update_data.items():
+
+            if hasattr(match, key):
+                setattr(match, key, value)
+
+        await self.db.flush()
+
+        return match
+
+    # --------------------------------------------------
+    # DELETE MATCH
+    # --------------------------------------------------
+
+    async def delete_match(
+        self,
+        match: MatchResult,
+    ) -> None:
+
+        await self.db.delete(match)
+
+        await self.db.flush()
+
+    # --------------------------------------------------
+    # RUN PROFILE MATCHING (API)
+    # --------------------------------------------------
 
     async def match_job(
         self,
         job_id: UUID,
-        top_k: int = 10,
-    ) -> dict[str, Any]:
-
-        if top_k <= 0:
-            raise MatchingError("top_k must be greater than zero.")
+        profile_top_k: int = 20,
+    ) -> dict:
 
         profile_matches = await self.match_profiles(
-            job_id,
-            top_k,
-        )
-
-        project_matches = await self.match_projects(
-            job_id,
-            top_k,
+            job_id=job_id,
+            top_k=profile_top_k,
         )
 
         return {
             "job_id": str(job_id),
-            "profile_matches": profile_matches,
-            "project_matches": project_matches,
-            "total_profile_matches": len(profile_matches),
-            "total_project_matches": len(project_matches),
+            "total_profiles": len(profile_matches),
+            "profile_matches": _make_json_safe(
+                profile_matches
+            ),
         }
