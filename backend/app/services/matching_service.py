@@ -1,7 +1,6 @@
 
 from uuid import UUID
 from typing import Any
-
 import math
 
 from sqlalchemy import select
@@ -14,6 +13,7 @@ from app.repositories.matching_repository import MatchingRepository
 
 from app.services.embedding_service import calculate_cosine_similarity
 from app.services.evaluation import evaluate_freelancer
+from app.services.evaluation.requirements import extract_tech_skills
 
 
 class MatchingError(Exception):
@@ -85,6 +85,7 @@ class MatchingService:
 
         job = await self._get_job(job_id)
 
+        # Step 1: Fetch active profiles with embeddings.
         result = await self.db.execute(
             select(Profile).where(
                 Profile.embedding.is_not(None),
@@ -94,6 +95,7 @@ class MatchingService:
 
         profiles = result.scalars().all()
 
+        # Step 2: Calculate semantic similarity.
         semantic_matches = []
 
         for profile in profiles:
@@ -104,11 +106,13 @@ class MatchingService:
 
             semantic_matches.append({
                 "profile_id": profile.id,
-                "semantic_similarity": round(
-                    float(semantic_score), 4
+                "semantic_similarity": max(
+                    0.0,
+                    min(1.0, float(semantic_score)),
                 ),
             })
 
+        # Step 3: Shortlist profiles by semantic similarity.
         semantic_matches.sort(
             key=lambda item: item["semantic_similarity"],
             reverse=True,
@@ -118,14 +122,17 @@ class MatchingService:
 
         if not shortlisted:
             await self.repository.replace_profile_matches(
-                job_id, []
+                job_id,
+                [],
             )
             return []
 
         shortlisted_ids = [
-            item["profile_id"] for item in shortlisted
+            item["profile_id"]
+            for item in shortlisted
         ]
 
+        # Step 4: Load shortlisted profiles and related data.
         result = await self.db.execute(
             select(Profile)
             .where(Profile.id.in_(shortlisted_ids))
@@ -142,6 +149,7 @@ class MatchingService:
             for profile in result.scalars().unique().all()
         }
 
+        # Step 5: Evaluate shortlisted profiles.
         matches = []
 
         for semantic_match in shortlisted:
@@ -220,6 +228,7 @@ class MatchingService:
                 ),
             })
 
+        # Step 6: Sort by final suitability score.
         matches.sort(
             key=lambda item: item["score"],
             reverse=True,
@@ -228,6 +237,7 @@ class MatchingService:
         for rank, match in enumerate(matches, start=1):
             match["rank"] = rank
 
+        # Step 7: Save matching results.
         await self.repository.replace_profile_matches(
             job_id,
             matches,
@@ -240,11 +250,13 @@ class MatchingService:
         job_id: UUID,
         top_k: int = 10,
     ) -> list[dict[str, Any]]:
+
         if top_k <= 0:
             raise MatchingError("top_k must be greater than zero.")
 
         job = await self._get_job(job_id)
 
+        # Step 1: Fetch projects with embeddings.
         result = await self.db.execute(
             select(Project)
             .options(selectinload(Project.skills))
@@ -253,9 +265,9 @@ class MatchingService:
 
         projects = result.scalars().unique().all()
 
-        from app.services.evaluation.requirements import extract_tech_skills
-
+        # Step 2: Extract required skills from job description.
         job_description = getattr(job, "description", "") or ""
+
         required_skills = {
             str(skill).strip().lower()
             for skill in extract_tech_skills(job_description)
@@ -264,7 +276,9 @@ class MatchingService:
 
         matches = []
 
+        # Step 3: Calculate project matching scores.
         for project in projects:
+
             if project.embedding is None:
                 continue
 
@@ -272,6 +286,7 @@ class MatchingService:
                 list(job.embedding),
                 list(project.embedding),
             )
+
             semantic_similarity = max(
                 0.0,
                 min(1.0, float(semantic_similarity)),
@@ -282,9 +297,11 @@ class MatchingService:
                 for skill in (project.skills or [])
                 if getattr(skill, "name", None)
             }
+
             matched_skills = sorted(
                 required_skills.intersection(project_skills)
             )
+
             missing_skills = sorted(
                 required_skills.difference(project_skills)
             )
@@ -293,6 +310,7 @@ class MatchingService:
                 skill_score = (
                     len(matched_skills) / len(required_skills)
                 )
+
                 final_score = (
                     semantic_similarity * 0.60
                     + skill_score * 0.40
@@ -302,6 +320,7 @@ class MatchingService:
                 final_score = semantic_similarity
 
             final_score = round(final_score * 100, 2)
+
             matches.append({
                 "project_id": project.id,
                 "score": final_score,
@@ -327,19 +346,23 @@ class MatchingService:
                 ),
             })
 
+        # Step 4: Sort and select top projects.
         matches.sort(
             key=lambda item: item["score"],
             reverse=True,
         )
+
         matches = matches[:top_k]
 
         for rank, match in enumerate(matches, start=1):
             match["rank"] = rank
 
+        # Step 5: Save project matching results.
         await self.repository.replace_project_matches(
             job_id,
             matches,
         )
+
         return matches
 
     async def match_job(
@@ -347,11 +370,19 @@ class MatchingService:
         job_id: UUID,
         top_k: int = 10,
     ) -> dict[str, Any]:
+
         if top_k <= 0:
             raise MatchingError("top_k must be greater than zero.")
 
-        profile_matches = await self.match_profiles(job_id, top_k)
-        project_matches = await self.match_projects(job_id, top_k)
+        profile_matches = await self.match_profiles(
+            job_id,
+            top_k,
+        )
+
+        project_matches = await self.match_projects(
+            job_id,
+            top_k,
+        )
 
         return {
             "job_id": str(job_id),

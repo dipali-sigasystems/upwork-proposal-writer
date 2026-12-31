@@ -4,17 +4,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.profile_repository import ProfileRepository
 from app.schemas.profile import ProfileCreate, ProfileUpdate
+from app.services.embedding_service import (
+    EmbeddingService,
+    build_profile_text,
+)
 
 
 class ProfileService:
 
     def __init__(self, db: AsyncSession):
-
         self.repository = ProfileRepository(db)
+        self.embedding_service = EmbeddingService(db)
 
     async def create_profile(self, payload: ProfileCreate):
         data = payload.model_dump(mode="json")
-        return await self.repository.create(data)
+        profile = await self.repository.create(data)
+        await self.embedding_service.generate_profile_embedding(profile)
+        return profile
 
     async def get_profile(self, profile_id: UUID):
 
@@ -42,11 +48,20 @@ class ProfileService:
 
         if not profile:
             return None
+
+        previous_embedding_text = build_profile_text(profile)
         data = payload.model_dump(
             exclude_unset=True,
             mode="json"
         )
-        return await self.repository.update(profile, data)
+        updated_profile = await self.repository.update(profile, data)
+
+        if build_profile_text(updated_profile) != previous_embedding_text:
+            await self.embedding_service.generate_profile_embedding(
+                updated_profile
+            )
+
+        return updated_profile
 
     async def delete_profile(self, profile_id: UUID):
 

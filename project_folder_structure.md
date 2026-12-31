@@ -21,7 +21,6 @@ project-root/
 │   │   ├── services/            # Pure business logic (decision, embedding, evaluation, llm_client, etc.)
 │   │   └── main.py              # FastAPI app instance & middleware
 │   ├── scripts/                 # Standalone operational & one-off scripts
-│   │   └── seed_portfolio_projects.py
 │   ├── tests/                   # Pytest unit & integration tests
 │   │   ├── conftest.py
 │   │   └── test_services/
@@ -77,7 +76,6 @@ project-root/
 - [ ] **Resolve duplicate `decision.py`:** Merge logic into `backend/app/services/decision_service.py` and delete `backend/decision.py`.
 - [ ] **Move core configs:** Relocate `config.py` and `database.py` into `backend/app/core/`.
 - [ ] **Separate Models & Schemas:** Split `models.py` into `backend/app/models/` (DB tables) and `backend/app/schemas/` (Pydantic payloads).
-- [ ] **Relocate operational scripts:** Move `seed_portfolio_projects.py` to `backend/scripts/`.
 - [ ] **Remove temp/cache artifacts:** Delete `tmp_check_models.py` and add `local_portfolio_cache.json` to `.gitignore`.
 
 ### 3. Supabase Consolidation

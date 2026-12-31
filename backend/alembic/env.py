@@ -3,16 +3,19 @@ import sys
 from pathlib import Path
 from logging.config import fileConfig
 
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Connection
+from sqlalchemy.pool import NullPool
+from pgvector.sqlalchemy import Vector
+
 # Add backend folder to Python path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
-
 from app.core.config import settings
 from app.models.base import Base
 import app.models
-from pgvector.sqlalchemy import Vector
+
 
 # Alembic configuration
 config = context.config
@@ -21,7 +24,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Load PostgreSQL database URL from .env
+
+# Load database URL
 database_url = settings.DATABASE_URL
 
 if not database_url:
@@ -32,9 +36,12 @@ config.set_main_option(
     database_url.replace("%", "%%")
 )
 
-# Register SQLAlchemy models for migration detection
+
+# Register SQLAlchemy models
 target_metadata = Base.metadata
 
+
+# Handle pgvector during autogeneration
 def render_item(type_, obj, autogen_context):
     if type_ == "type" and isinstance(obj, Vector):
         autogen_context.imports.add(
@@ -44,9 +51,9 @@ def render_item(type_, obj, autogen_context):
 
     return False
 
-def run_migrations_offline() -> None:
-    """Run migrations without creating a database connection."""
 
+# Offline migrations
+def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
 
     context.configure(
@@ -62,27 +69,31 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-def run_migrations_online() -> None:
-    """Run migrations using a live database connection."""
-
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
+# Execute migrations using an existing connection
+def do_run_migrations(connection: Connection) -> None:
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        render_item=render_item,
     )
 
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            compare_type=True,
-            render_item=render_item,
-        )
+    with context.begin_transaction():
+        context.run_migrations()
 
-        with context.begin_transaction():
-            context.run_migrations()
 
-    connectable.dispose()
+# Online migrations using synchronous SQLAlchemy
+def run_migrations_online() -> None:
+    connectable = create_engine(
+        database_url,
+        poolclass=NullPool,
+    )
+
+    try:
+        with connectable.connect() as connection:
+            do_run_migrations(connection)
+    finally:
+        connectable.dispose()
 
 
 if context.is_offline_mode():
