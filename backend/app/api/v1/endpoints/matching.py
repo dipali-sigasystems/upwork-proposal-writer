@@ -32,39 +32,39 @@ router = APIRouter(
 # CREATE MATCH
 # --------------------------------------------------
 
-@router.post(
-    "/",
-    response_model=MatchingResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_match(
-    payload: MatchingCreate,
-    db: AsyncSession = Depends(get_db),
-):
-    service = MatchingService(db)
+# @router.post(
+#     "/",
+#     response_model=MatchingResponse,
+#     status_code=status.HTTP_201_CREATED,
+# )
+# async def create_match(
+#     payload: MatchingCreate,
+#     db: AsyncSession = Depends(get_db),
+# ):
+#     service = MatchingService(db)
 
-    try:
-        match_data = payload.model_dump(
-            mode="json",
-            exclude_unset=True,
-        )
+#     try:
+#         match_data = payload.model_dump(
+#             mode="json",
+#             exclude_unset=True,
+#         )
 
-        match = await service.create_match(match_data)
+#         match = await service.create_match(match_data)
 
-        await db.commit()
+#         await db.commit()
 
-        match = await service.get_match_by_id(match.id)
+#         match = await service.get_match_by_id(match.id)
 
-        return match
+#         return match
 
-    except Exception:
-        await db.rollback()
-        logger.exception("Failed to create match")
+#     except Exception:
+#         await db.rollback()
+#         logger.exception("Failed to create match")
 
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create matching result.",
-        )
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail="Failed to create matching result.",
+#         )
 
 
 # --------------------------------------------------
@@ -179,54 +179,54 @@ async def get_match_by_id(
 # UPDATE MATCH
 # --------------------------------------------------
 
-@router.patch(
-    "/{match_id}",
-    response_model=MatchingResponse,
-)
-async def update_match(
-    match_id: UUID,
-    payload: MatchingUpdate,
-    db: AsyncSession = Depends(get_db),
-):
-    service = MatchingService(db)
+# @router.patch(
+#     "/{match_id}",
+#     response_model=MatchingResponse,
+# )
+# async def update_match(
+#     match_id: UUID,
+#     payload: MatchingUpdate,
+#     db: AsyncSession = Depends(get_db),
+# ):
+#     service = MatchingService(db)
 
-    match = await service.get_match_by_id(match_id)
+#     match = await service.get_match_by_id(match_id)
 
-    if not match:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Matching result not found",
-        )
+#     if not match:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail="Matching result not found",
+#         )
 
-    try:
-        update_data = payload.model_dump(
-            mode="json",
-            exclude_unset=True,
-        )
+#     try:
+#         update_data = payload.model_dump(
+#             mode="json",
+#             exclude_unset=True,
+#         )
 
-        match = await service.update_match(
-            match,
-            update_data,
-        )
+#         match = await service.update_match(
+#             match,
+#             update_data,
+#         )
 
-        await db.commit()
+#         await db.commit()
 
-        match = await service.get_match_by_id(match_id)
+#         match = await service.get_match_by_id(match_id)
 
-        return match
+#         return match
 
-    except Exception:
-        await db.rollback()
+#     except Exception:
+#         await db.rollback()
 
-        logger.exception(
-            "Failed to update match %s",
-            match_id,
-        )
+#         logger.exception(
+#             "Failed to update match %s",
+#             match_id,
+#         )
 
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update matching result.",
-        )
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail="Failed to update matching result.",
+#         )
 
 
 # --------------------------------------------------

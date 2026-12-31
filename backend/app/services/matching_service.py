@@ -369,15 +369,18 @@ class MatchingService:
     # --------------------------------------------------
 
     async def get_match_by_id(
-        self,
-        match_id: UUID,
-    ) -> MatchResult | None:
-
+    self,
+    match_id: UUID,
+) -> MatchResult | None:
         result = await self.db.execute(
-            select(MatchResult)
-            .where(MatchResult.id == match_id)
+        select(MatchResult)
+        .options(
+            selectinload(
+                MatchResult.profile_project_matches
+            )
         )
-
+        .where(MatchResult.id == match_id)
+    )
         return result.scalar_one_or_none()
 
     # --------------------------------------------------

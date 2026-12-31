@@ -28,6 +28,7 @@ from app.repositories.proposal_repository import ProposalRepository
 
 # Services
 from app.services.matching_service import (
+    MatchingError,
     MatchingService
 )
 from app.services.embedding_service import calculate_cosine_similarity

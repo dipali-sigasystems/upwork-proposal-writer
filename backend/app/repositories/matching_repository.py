@@ -156,8 +156,14 @@ class MatchingRepository:
     ) -> list[MatchResult]:
         """Retrieve matching results for a job."""
 
-        query = select(MatchResult).where(
-            MatchResult.job_id == job_id
+        query = (
+            select(MatchResult)
+            .options(
+                selectinload(
+                    MatchResult.profile_project_matches
+                )
+            )
+            .where(MatchResult.job_id == job_id)
         )
 
         if match_type is not None:
